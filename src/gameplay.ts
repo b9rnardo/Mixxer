@@ -1,3 +1,4 @@
+import { fontReady, gameFont, suppliedFont } from "./game-font";
 import { trailAt } from "./trail";
 import {
   clamp,
@@ -20,13 +21,14 @@ export type Texture = Sprite & { image: CanvasImageSource };
 export type Atlas = Record<string, Texture>;
 export async function decode(sprites: Scene["sprites"]): Promise<Atlas> {
   const atlas: Atlas = {};
-  const fonts =
-    sprites["inputoverlay-key"] && document.fonts
-      ? Promise.allSettled([
-          document.fonts.load("400 19.2px Lato", "K1M2"),
-          document.fonts.load("700 17px Lato", "0123456789"),
-        ])
-      : undefined;
+  const fonts: Promise<FontFace[]>[] = [];
+  if (sprites["inputoverlay-key"] && document.fonts) {
+    if (keyNames.some((name) => !sprites["key-" + name]))
+      fonts.push(document.fonts.load("400 19.2px Aller, Lato", "K1M2"));
+    if (Array.from("0123456789").some((n) => !sprites["scoreentry-" + n]))
+      fonts.push(document.fonts.load("700 17px Aller, Lato", "0123456789"));
+  }
+  const ready = Promise.allSettled([fontReady, ...fonts]);
   await Promise.all(
     Object.entries(sprites).map(async ([id, s]) => {
       const image = new Image();
@@ -39,9 +41,10 @@ export async function decode(sprites: Scene["sprites"]): Promise<Atlas> {
       atlas[id] = { ...s, image };
     }),
   );
-  await fonts;
+  await ready;
   return atlas;
 }
+const keyNames = ["K1", "K2", "M1", "M2"];
 type Context = CanvasRenderingContext2D;
 type Factory = (w: number, h: number) => HTMLCanvasElement;
 const surface: Factory = (w, h) => {
@@ -265,7 +268,7 @@ export function renderer(
       ctx.textBaseline = "middle";
       ctx.textAlign = kind === "score" ? "right" : "center";
       ctx.font =
-        "bold " + size * (kind === "digit" ? 45 : 38) + "px sans-serif";
+        "bold " + size * (kind === "digit" ? 45 : 38) + "px " + gameFont;
       ctx.fillStyle = "#ffffff";
       ctx.fillText(text, p.x, p.y);
       ctx.restore();
@@ -311,7 +314,7 @@ export function renderer(
         ctx.globalAlpha *= alpha;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = height * size * 0.93 + "px sans-serif";
+        ctx.font = height * size * 0.93 + "px " + gameFont;
         ctx.fillStyle = "white";
         ctx.fillText(cell.fallback, center, p.y, cell.width * size);
         ctx.restore();
@@ -466,9 +469,14 @@ export function renderer(
     });
     ctx.restore();
   }
-  const keyNames = ["K1", "K2", "M1", "M2"];
   function keyLabel(p: Point, index: number, count: number, size: number) {
     const color = config.InputOverlayText || "#000000";
+    if (
+      !count &&
+      !suppliedFont &&
+      sprite("key-" + keyNames[index], p, size, 1, 0, color)
+    )
+      return;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(size, size);
@@ -477,7 +485,7 @@ export function renderer(
     ctx.textBaseline = "alphabetic";
     if (!count) {
       // Button names use the interface font even when a skin supplies digits.
-      ctx.font = "400 19.2px Lato, sans-serif";
+      ctx.font = "400 19.2px " + gameFont;
       ctx.fillText(keyNames[index], 0, 7);
     } else {
       // A missing scoreentry glyph occupies an 11 x 14 SD cell. Keep
@@ -486,7 +494,7 @@ export function renderer(
       const ids = Array.from(text, (digit) => "scoreentry-" + digit);
       const width = ids.reduce((w, id) => w + (atlas[id]?.width ?? 11) - 1, 1);
       let x = -width / 2;
-      ctx.font = "700 17px Lato, sans-serif";
+      ctx.font = "700 17px " + gameFont;
       for (const [i, id] of ids.entries()) {
         const advance = atlas[id]?.width ?? 11;
         const center = x + advance / 2;

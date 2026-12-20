@@ -336,6 +336,11 @@ it("keeps custom counter digits alongside missing ones and leaves the key names 
   draw(700);
   const label = pixels(1332);
   expect(label.some((v, i) => i % 4 === 0 && v !== label[i + 1])).toBe(false);
+  atlas["key-K1"] = tile(40, 24, "blue");
+  draw(700);
+  expect(pixels(1332).every((v, i) => v === [0, 0, 255, 255][i % 4])).toBe(
+    true,
+  );
   draw(4800);
   // K1 has ten presses. Its red "1" must survive the absent "0".
   const left = pixels(1332);

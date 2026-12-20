@@ -212,9 +212,28 @@ function Background() {
     </defs>
   );
 }
+function BackButton({ frames, rate }: { frames: Sprite[]; rate: number }) {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    setIndex(0);
+    if (frames.length < 2) return;
+    const fps = Math.min(60, rate > 0 ? rate : frames.length);
+    const timer = window.setInterval(
+      () => setIndex((i) => (i + 1) % frames.length),
+      1000 / fps,
+    );
+    return () => clearInterval(timer);
+  }, [frames.length, rate]);
+  const frame = frames[index] ?? frames[0];
+  return <Art sprite={frame} x={0} y={720 - frame.height * scale} />;
+}
 function StableMenu({ sprites: s, config }: Scene) {
-  const back = s["menu-back-0"] ?? s["menu-back"],
-    panel = s["menu-button-background"];
+  const back = Object.keys(s)
+    .filter((k) => /^menu-back-\d+$/.test(k))
+    .sort((a, b) => Number(a.slice(10)) - Number(b.slice(10)))
+    .map((k) => s[k]);
+  if (!back.length && s["menu-back"]) back.push(s["menu-back"]);
+  const panel = s["menu-button-background"];
   const old = panel && Number(config.Version ?? 1) < 2.2;
   const top = s["songselect-top"],
     bottom = s["songselect-bottom"];
@@ -542,8 +561,8 @@ function StableMenu({ sprites: s, config }: Scene) {
           <rect y="635" width="1280" height="3" fill="#3657bb" />
         </>
       )}
-      {back ? (
-        <Art sprite={back} x={0} y={720 - back.height * scale} />
+      {back.length ? (
+        <BackButton frames={back} rate={Number(config.AnimationFramerate)} />
       ) : (
         <g>
           <path d="M0 666H88L80 708H0Z" fill="#d94187" />

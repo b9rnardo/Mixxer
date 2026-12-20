@@ -1,22 +1,138 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Play, Square } from "lucide-react";
-import { type Plan, label } from "./model";
+import { type Plan, type Skin, label } from "./model";
 
 function preview(plan: Plan, key: string, thumb = false, composite = false) {
   return invoke<ArrayBuffer>("preview", { plan, key, thumb, composite });
 }
-export function Picture({
-  plan,
-  item,
-  thumb = false,
-  mix = false,
-}: {
+type PictureProps = {
   plan: Plan;
   item: string;
+  skin?: Skin;
   thumb?: boolean;
   mix?: boolean;
-}) {
+};
+
+export function Picture(props: PictureProps) {
+  const { skin, item, plan } = props;
+  const frames = skin?.animations?.[item]?.frames;
+  if (!frames) return <Still {...props} />;
+  const rate = Number(
+    plan.ini.AnimationFramerate ?? skin?.config?.AnimationFramerate,
+  );
+  const fps = Math.min(60, rate > 0 ? rate : frames.length);
+  return <Animation {...props} frames={frames} fps={fps} />;
+}
+
+function Animation({
+  item,
+  plan,
+  thumb = false,
+  frames,
+  fps,
+}: PictureProps & { frames: string[]; fps: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [src, show] = useState("");
+  const [error, fail] = useState("");
+  const edit = plan.edits[item];
+  const latest = useRef(plan);
+  latest.current = plan;
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let closed = false;
+    show("");
+    fail("");
+    // Fetch one frame at a time, only for visible tiles. Reuse compressed
+    // frames across loops, with bounded memory for long, high-res sequences.
+    function play() {
+      let stopped = false,
+        index = 0,
+        timer = 0,
+        bytes = 0;
+      const cache = new Map<string, string>();
+      let transient = "";
+      const step = async () => {
+        const started = performance.now();
+        const key = frames[index];
+        try {
+          let url = cache.get(key);
+          if (!url) {
+            const data = await preview(
+              { ...latest.current, edits: { [key]: edit ?? {} } },
+              key,
+              thumb,
+            );
+            if (stopped) return;
+            const blob = new Blob([data], { type: "image/png" });
+            url = URL.createObjectURL(blob);
+            if (bytes + blob.size <= (thumb ? 2 : 16) * 1024 * 1024) {
+              cache.set(key, url);
+              bytes += blob.size;
+            }
+          }
+          if (transient) URL.revokeObjectURL(transient);
+          transient = cache.has(key) ? "" : url;
+          show(url);
+          fail("");
+        } catch (e) {
+          if (!stopped) fail(String(e));
+        }
+        if (!stopped && frames.length > 1) {
+          index = (index + 1) % frames.length;
+          timer = window.setTimeout(
+            step,
+            Math.max(0, 1000 / fps - (performance.now() - started)),
+          );
+        }
+      };
+      timer = window.setTimeout(step, thumb ? 80 : 12);
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+        if (transient) URL.revokeObjectURL(transient);
+        for (const url of cache.values()) URL.revokeObjectURL(url);
+        cache.clear();
+      };
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (closed) return;
+      if (entry.isIntersecting) stop ??= play();
+      else if (stop) {
+        stop();
+        stop = undefined;
+        show("");
+      }
+    });
+    observer.observe(ref.current!);
+    return () => {
+      closed = true;
+      observer.disconnect();
+      stop?.();
+    };
+  }, [plan.base, edit, frames, thumb, fps]);
+  return (
+    <div
+      ref={ref}
+      className={thumb ? "thumb" : "picture"}
+      title={error || label(item)}
+    >
+      {src ? (
+        <img src={src} alt={label(item)} />
+      ) : error ? (
+        thumb ? (
+          "!"
+        ) : (
+          error
+        )
+      ) : (
+        "…"
+      )}
+    </div>
+  );
+}
+
+function Still({ plan, item, thumb = false, mix = false }: PictureProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [src, set] = useState(""),
     [failure, fail] = useState("");

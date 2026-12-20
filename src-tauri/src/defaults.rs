@@ -108,6 +108,40 @@ impl ttf_parser::OutlineBuilder for Outline {
         self.0.close()
     }
 }
+// Render a small interface label at 2x. Keep the original font bytes in
+// the native process and out of both the skin and the exported mix.
+pub fn key_text(face: &ttf_parser::Face<'_>, text: &str) -> Option<RgbaImage> {
+    let mut bitmap = Pixmap::new(80, 48)?;
+    let scale = 2. * 19.2 / face.units_per_em() as f32;
+    let mut advance = 0.;
+    let mut paths = Vec::new();
+    for ch in text.chars() {
+        // Older Aller releases store their alternate figures in the private-use area.
+        let glyph = if ch.is_ascii_digit() {
+            face.glyph_index(char::from_u32(ch as u32 + 63500)?)
+        } else {
+            None
+        }
+        .or_else(|| face.glyph_index(ch))?;
+        let mut outline = Outline(PathBuilder::new());
+        face.outline_glyph(glyph, &mut outline)?;
+        paths.push((outline.0.finish()?, advance));
+        advance += face.glyph_hor_advance(glyph)? as f32 * scale;
+    }
+    for (path, x) in paths {
+        let transform = Transform::from_row(scale, 0., 0., scale, 40. - advance / 2. + x, 38.);
+        bitmap.fill_path(&path, &Paint::default(), FillRule::Winding, transform, None);
+    }
+    Some(RgbaImage::from_fn(80, 48, |x, y| {
+        Rgba([
+            255,
+            255,
+            255,
+            bitmap.pixels()[(y * 80 + x) as usize].alpha(),
+        ])
+    }))
+}
+
 fn outlines(font: &str) -> Result<Vec<tiny_skia::Path>> {
     let db = database();
     let id = db

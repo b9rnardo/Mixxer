@@ -1,10 +1,17 @@
-//! Two locally synthesized skins for exploring the editor.
+//! Demo library for exploring the editor.
 use crate::{
     audio, pixels,
     skin::{Files, Skin},
 };
 use anyhow::Result;
 use image::{Rgba, RgbaImage};
+
+pub fn library() -> Result<Vec<Skin>> {
+    let mut demos = vec![generate(false)?, generate(true)?];
+    demos.extend(crate::preview_assets::demo_skin()?);
+    Ok(demos)
+}
+
 pub fn generate(alt: bool) -> Result<Skin> {
     let mut files = Files::new();
     let (name, combo, color) = if alt {

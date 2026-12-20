@@ -12,7 +12,7 @@
     "score": "^score-(?:\\d|comma|dot|percent|x|pp)$",
     "combo": "^combo-(?:\\d|comma|dot|percent|x|pp)$",
     "leaderboard numbers": "^scoreentry-(?:\\d|comma|dot|percent|x)$",
-    "health bar": "^scorebar-(?:bg|colour(?:-\\d+)?|ki|kidanger2?|marker)$",
+    "health bar": "^(?:scorebar-(?:bg|colour(?:-\\d+)?|ki|kidanger2?|marker)|scoreboard-explosion-[12])$",
     "countdown": "^(?:count[123]|ready|go)$",
     "key counter": "^(?:inputoverlay-(?:key|background)|key-(?:bg|pressed))$",
     "playfield": "^(?:comboburst(?:-\\d+)?|play-(?:skip(?:-\\d+)?|unranked|warningarrow)|section-(?:pass|fail)|warningarrow|arrow-(?:pause|warning)|multi-skipped|masking-border)$",

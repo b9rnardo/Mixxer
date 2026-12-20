@@ -30,7 +30,7 @@ it("starts on the kiai hit, keeps live gain across maps and skips broken samples
     prefix: "default",
     combo: "#ffffff",
     count: 2,
-    items: ["sound/soft-hitnormal", "sound/soft-hitclap"],
+    items: ["sound/soft-hitclap"],
   };
   const plan = initial(base);
   const original = JSON.stringify(plan);
@@ -114,6 +114,13 @@ it("starts on the kiai hit, keeps live gain across maps and skips broken samples
       root.render(<Viewer plan={plan} session={session} base={base} />),
     );
     expect(draw).toHaveBeenLastCalledWith(2400);
+    expect(invoke).toHaveBeenCalledWith(
+      "preview",
+      expect.objectContaining({
+        key: "sound/soft-hitnormal",
+        gameplay: true,
+      }),
+    );
     expect(play).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')).toBeNull();

@@ -569,20 +569,11 @@ pub fn import_folders(children: &[PathBuf], cache: Option<&Path>) -> (Vec<Skin>,
     (skins, skipped)
 }
 
-pub fn open_one(path: &Path, cache: Option<&Path>) -> Result<Skin> {
-    if path.is_dir() {
-        return folder(path, cache, false)?.context("No skin found.");
-    }
+pub fn archive_files(reader: impl Read + std::io::Seek) -> Result<Files> {
     let mut files = Files::new();
     let mut total = 0;
     {
-        ensure!(
-            path.extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("osk")),
-            "Choose an .osk or a skin folder."
-        );
-        let mut archive =
-            ZipArchive::new(File::open(path)?).context("Cannot read this .osk archive.")?;
+        let mut archive = ZipArchive::new(reader).context("Cannot read this .osk archive.")?;
         ensure!(archive.len() <= 16000, "Too many archive entries.");
         for i in 0..archive.len() {
             let mut f = archive.by_index(i)?;
@@ -608,6 +599,19 @@ pub fn open_one(path: &Path, cache: Option<&Path>) -> Result<Skin> {
             }
         }
     }
+    Ok(files)
+}
+
+pub fn open_one(path: &Path, cache: Option<&Path>) -> Result<Skin> {
+    if path.is_dir() {
+        return folder(path, cache, false)?.context("No skin found.");
+    }
+    ensure!(
+        path.extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("osk")),
+        "Choose an .osk or a skin folder."
+    );
+    let files = archive_files(File::open(path)?)?;
     let mut skin = Skin::new(
         files,
         &path.file_stem().unwrap_or_default().to_string_lossy(),

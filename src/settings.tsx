@@ -19,7 +19,7 @@ const bytes = (n: number) =>
       ? (n / 1024).toFixed(1) + " kb"
       : (n / 1048576).toFixed(2) + " mb";
 
-export function Extras({ plan, update }: Props) {
+export function Extras({ plan, output, update }: Props & { output: Plan }) {
   const { sd, hitCut, optimize } = plan.extras;
   function setExtras(change: Partial<Plan["extras"]>) {
     update({ ...plan, extras: { ...plan.extras, ...change } });
@@ -36,7 +36,10 @@ export function Extras({ plan, update }: Props) {
     try {
       show({
         plan,
-        data: await invoke<Report>("measure", { plan, name: plan.name }),
+        data: await invoke<Report>("measure", {
+          plan: output,
+          name: plan.name,
+        }),
       });
     } catch (e) {
       show({ plan, error: String(e) });

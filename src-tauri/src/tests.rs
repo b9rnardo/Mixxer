@@ -1443,13 +1443,19 @@ fn song_select_uses_mixed_hd_and_omits_missing_controls() -> Result<()> {
     let donor = Skin::new(
         Files::from([
             ("selection-mods@2x.png".into(), hd.clone().into()),
-            ("menu-back-0.png".into(), sd.into()),
+            ("menu-back-0.png".into(), sd.clone().into()),
+            ("menu-back-1.png".into(), sd.into()),
         ]),
         "donor",
     )?;
     let lib = [Arc::new(base), Arc::new(donor)];
     let mut mix = plan("original");
-    for stem in ["selection-mods", "selection-random", "menu-back-0"] {
+    for stem in [
+        "selection-mods",
+        "selection-random",
+        "menu-back-0",
+        "menu-back-1",
+    ] {
         mix.edits.insert(
             format!("image/{stem}"),
             Edit {
@@ -1462,7 +1468,8 @@ fn song_select_uses_mixed_hd_and_omits_missing_controls() -> Result<()> {
     mix.ini
         .insert("SongSelectActiveText".into(), "#11aabb".into());
     let scene = mix.song_select(&lib)?;
-    assert_eq!(scene.sprites.len(), 2);
+    assert_eq!(scene.sprites.len(), 3);
+    assert!(scene.sprites.contains_key("menu-back-1"));
     assert!(scene.sprites.contains_key("menu-back-0"));
     assert_eq!(scene.sprites["selection-mods"].url, uri(&hd));
     let json = serde_json::to_value(&scene)?;
@@ -1667,5 +1674,292 @@ Sprite: art/icon.png
     assert!(lib[0].files.contains_key("unknown.png"));
     p.excluded.push("future/num-comma.png".into());
     assert!(p.output(&lib, "protected").is_err());
+    Ok(())
+}
+
+#[test]
+fn single_circle_swap_preserves_overlay_digits_and_spacing_after_export() -> Result<()> {
+    let mut base = demo::generate(false)?.files;
+    let mut donor = demo::generate(true)?.files;
+    let prefix = skin::value(&skin::ini(&base), "HitCirclePrefix")
+        .unwrap_or_else(|| "default".to_string())
+        .to_lowercase()
+        .replace('\\', "/");
+    base.insert("skin.ini".into(), format!("[General]\nHitCircleOverlayAboveNumber: 0\n[Fonts]\nHitCirclePrefix: {prefix}\nHitCircleOverlap: 17\n").into_bytes().into());
+    donor.insert(
+        "skin.ini".into(),
+        b"[General]\nHitCircleOverlayAboveNumber: 1\n[Fonts]\nHitCircleOverlap: -4\n"
+            .to_vec()
+            .into(),
+    );
+    donor.insert(
+        "hitcircle.png".into(),
+        pixels::encode(
+            &image::RgbaImage::from_pixel(128, 128, image::Rgba([22, 55, 88, 255])),
+            false,
+        )?
+        .into(),
+    );
+    let lib = [
+        Arc::new(Skin::new(base, "base")?),
+        Arc::new(Skin::new(donor, "donor")?),
+    ];
+    let mut mix = plan("original");
+    mix.edits.insert(
+        "image/hitcircle".into(),
+        Edit {
+            source: Some(1),
+            ..Default::default()
+        },
+    );
+    let tmp = tempdir()?;
+    let path = tmp.path().join("single.osk");
+    mix.export(&lib, "single", &path)?;
+    let reopened = skin::load(&path)?;
+    assert_eq!(
+        reopened.files["hitcircle.png"],
+        lib[1].files["hitcircle.png"]
+    );
+    for key in ["image/hitcircleoverlay", "digit/1", "digit/0"] {
+        for filename in &lib[0].items[key] {
+            assert_eq!(reopened.files[filename], lib[0].files[filename]);
+        }
+    }
+    assert_eq!(reopened.prefix, lib[0].prefix);
+    let config = skin::ini(&reopened.files);
+    assert_eq!(
+        skin::value(&config, "HitCircleOverlap").as_deref(),
+        Some("17")
+    );
+    assert_eq!(
+        skin::value(&config, "HitCircleOverlayAboveNumber").as_deref(),
+        Some("0")
+    );
+    Ok(())
+}
+
+#[cfg(legacy_preview)]
+#[test]
+fn preview_supplies_missing_layers_and_samples_without_exporting_them() -> Result<()> {
+    let lib = vec![Arc::new(Skin::blank()?)];
+    let plan = plan("original");
+    let scene = plan.clone().preview_scene(&lib)?;
+    for name in [
+        "hitcircle",
+        "hitcircleoverlay",
+        "digit-1",
+        "score-percent",
+        "cursor",
+        "cursortrail",
+        "cursormiddle",
+        "scorebar-bg",
+        "sliderb:0",
+        "sliderb:9",
+        "followpoint",
+        "spinner-bottom",
+        "approachcircle",
+    ] {
+        assert!(scene.sprites.contains_key(name), "{name}");
+    }
+    assert_eq!(
+        serde_json::to_value(&scene.sprites["hitcircle"])?["width"],
+        128.
+    );
+    assert_eq!(
+        serde_json::to_value(&scene.sprites["digit-1"])?["height"],
+        50.
+    );
+    let sample = preview_assets::sample(&plan, &lib, "sound/normal-hitnormal")?;
+    assert!(audio::render(&sample, 0, 100)?.len() > 100);
+    assert!(lib[0].items.is_empty());
+    let dir = tempdir()?;
+    let out = dir.path().join("blank.osk");
+    plan.export(&lib, "blank", &out)?;
+    let skin = skin::load(&out)?;
+    assert_eq!(skin.files.len(), 1);
+    assert!(skin.files.contains_key("skin.ini"));
+    if let Some(dir) = std::env::var_os("MIXXER_PROOF_DIR") {
+        fs::create_dir_all(&dir)?;
+        let data = serde_json::json!({"scene":scene, "chart":chart::read(5840774)?});
+        fs::write(
+            Path::new(&dir).join("legacy.json"),
+            serde_json::to_vec(&data)?,
+        )?;
+        fs::write(Path::new(&dir).join("legacy-normal.wav"), sample)?;
+    }
+    Ok(())
+}
+
+#[cfg(legacy_preview)]
+#[test]
+fn custom_sd_transparency_animation_prefix_and_audio_win_over_legacy() -> Result<()> {
+    let transparent = pixels::encode(&image::RgbaImage::new(1, 1), false)?;
+    let sample = audio::wav(&[0.15; 400], 44100, 1)?;
+    let mut files = Files::new();
+    for name in [
+        "cursor",
+        "hitcircleoverlay",
+        "sliderb0",
+        "font/h-1",
+        "hud/s-5",
+        "followpoint-0",
+    ] {
+        files.insert(format!("{name}.png"), transparent.clone().into());
+    }
+    files.insert(
+        "skin.ini".into(),
+        b"[Fonts]\nHitCirclePrefix: font/h\nScorePrefix: hud/s\n"
+            .to_vec()
+            .into(),
+    );
+    files.insert("normal-hitnormal.wav".into(), sample.clone().into());
+    let lib = vec![Arc::new(Skin::new(files, "custom")?)];
+    let plan = plan("original");
+    let scene = plan.clone().preview_scene(&lib)?;
+    for name in [
+        "cursor",
+        "hitcircleoverlay",
+        "sliderb:0",
+        "digit-1",
+        "score-5",
+        "followpoint:0",
+    ] {
+        assert_eq!(scene.sprites[name].url, uri(&transparent), "{name}");
+    }
+    for name in [
+        "cursormiddle",
+        "sliderb:1",
+        "sliderb-nd",
+        "sliderb-spec",
+        "followpoint",
+    ] {
+        assert!(!scene.sprites.contains_key(name), "{name}");
+    }
+    assert_eq!(
+        serde_json::to_value(&scene.sprites["digit-0"])?["width"],
+        35.
+    );
+    assert_eq!(
+        serde_json::to_value(&scene.sprites["score-0"])?["width"],
+        33.
+    );
+    assert_eq!(
+        preview_assets::sample(&plan, &lib, "sound/normal-hitnormal")?,
+        audio::render(&sample, 0, 100)?
+    );
+    assert_eq!(plan.output(&lib, "copy")?.len(), lib[0].files.len());
+    Ok(())
+}
+
+#[cfg(legacy_preview)]
+#[test]
+fn legacy_demo_works_as_base_and_donor_without_changing_the_fallback() -> Result<()> {
+    let lib = Library::default();
+    let demos = store_import(&lib, demo::library()?, vec![]).skins;
+    let names: Vec<_> = demos.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["violet hour", "sea glass", "osu! default"]);
+    let skins = lib.0.lock().unwrap();
+    let default = &skins[2];
+    for key in [
+        "image/hitcircle",
+        "digit/1",
+        "image/hit50",
+        "sound/normal-sliderslide",
+        "sound/combobreak",
+    ] {
+        assert!(default.items.contains_key(key), "{key}");
+    }
+    let tmp = tempdir()?;
+    let mut mix = plan("original");
+    mix.base = demos[2].id;
+    let path = tmp.path().join("base.osk");
+    mix.export(&skins, "legacy mix", &path)?;
+    let exported = skin::load(&path)?;
+    for (path, data) in &default.files {
+        if path != "skin.ini" {
+            assert_eq!(exported.files[path].as_slice(), data.as_slice(), "{path}");
+        }
+    }
+    mix.base = 0;
+    for key in ["image/cursor", "sound/normal-hitnormal"] {
+        mix.edits.insert(
+            key.into(),
+            Edit {
+                source: Some(demos[2].id),
+                ..Default::default()
+            },
+        );
+    }
+    let path = tmp.path().join("cursor.osk");
+    mix.export(&skins, "borrowed", &path)?;
+    let exported = skin::load(&path)?;
+    for name in ["cursor@2x.png", "normal-hitnormal.wav"] {
+        assert_eq!(exported.files[name], default.files[name]);
+    }
+    assert_eq!(
+        exported.files["hitcircle.png"],
+        skins[0].files["hitcircle.png"]
+    );
+    assert!(!exported.files.contains_key("combobreak.mp3"));
+    assert!(mix
+        .clone()
+        .preview_scene(&skins)?
+        .sprites
+        .contains_key("cursor"));
+    Ok(())
+}
+
+#[test]
+fn short_animation_export_drops_base_frames_and_resolution_variants() -> Result<()> {
+    let mut base = Files::new();
+    for name in [
+        "hit0.png",
+        "hit0-0.png",
+        "hit0-0@2x.png",
+        "hit0-1.png",
+        "hit0-2.png",
+        "hit0-10@2x.png",
+        "hit100-0.png",
+        "backup/hit0-2.png",
+    ] {
+        base.insert(name.into(), b"old".to_vec().into());
+    }
+    let mut donor = Files::new();
+    for name in ["hit0-0.png", "hit0-1@2x.png"] {
+        donor.insert(name.into(), b"new".to_vec().into());
+    }
+    let lib = [
+        Arc::new(Skin::new(base.clone(), "base")?),
+        Arc::new(Skin::new(donor, "short")?),
+    ];
+    let mut mix = plan("original");
+    for stem in ["hit0", "hit0-0", "hit0-1", "hit0-2", "hit0-10"] {
+        mix.edits.insert(
+            format!("image/{stem}"),
+            Edit {
+                source: Some(1),
+                removed: !matches!(stem, "hit0-0" | "hit0-1"),
+                ..Default::default()
+            },
+        );
+    }
+    let dir = tempdir()?;
+    let path = dir.path().join("short.osk");
+    mix.export(&lib, "short", &path)?;
+    let reopened = skin::load(&path)?;
+    let names: Vec<_> = reopened
+        .files
+        .keys()
+        .filter(|k| k.starts_with("hit0"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(names, ["hit0-0.png", "hit0-1@2x.png"]);
+    for name in names {
+        assert_eq!(reopened.files[name].as_slice(), b"new");
+    }
+    for name in ["hit100-0.png", "backup/hit0-2.png"] {
+        assert_eq!(reopened.files[name], base[name]);
+    }
+    assert_eq!(lib[0].files, base);
     Ok(())
 }

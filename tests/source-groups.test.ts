@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { initial, patch, type Skin } from "../src/model";
 import { catalog, sourceSummary } from "../src/categories";
-import { groupKeys, mixSource, unitKeys } from "../src/mix";
+import { groupKeys, mixSource, unitKeys, unitScope } from "../src/mix";
 
 const base: Skin = {
   id: 0,
@@ -71,4 +71,23 @@ it("switches a whole animation to static and back without affecting other result
   expect(mixed.edits["image/hit50"].source).toBe(1);
   expect(mixed.edits["image/hit100"]).toBeUndefined();
   expect(mixSource(mixed, base, base, keys)).toEqual(initial(base));
+});
+
+it("keeps single circle layers independent even when no other layer exists", () => {
+  const plan = {
+    ...initial(base),
+    ini: { HitCircleOverlap: "19", HitCircleOverlayAboveNumber: "0" },
+    edits: { "digit/0": { source: 1 } },
+  };
+  for (const key of ["image/hitcircle", "image/hitcircleoverlay"]) {
+    for (const section of [sections[0], { name: "hitcircle", keys: [key] }]) {
+      const { keys, group } = unitScope(section, key);
+      expect(keys).toEqual([key]);
+      expect(group).toBeUndefined();
+      const mixed = mixSource(plan, base, donor, keys, group);
+      expect(mixed.ini).toEqual(plan.ini);
+      expect(mixed.edits["digit/0"]).toEqual(plan.edits["digit/0"]);
+      expect(mixSource(mixed, base, null, keys, group)).toEqual(plan);
+    }
+  }
 });

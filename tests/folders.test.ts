@@ -41,6 +41,9 @@ it("loads one collection, reveals the selected source, and exports original fold
           name,
           items: [
             "image/cursor",
+            "image/hit0-0",
+            "image/hit0-1",
+            ...(id ? [] : ["image/hit0", "image/hit0-2", "image/hit0-10"]),
             "image/selection-mode",
             "image/menu-button-background",
             "image/star",
@@ -78,9 +81,25 @@ it("loads one collection, reveals the selected source, and exports original fold
   await click(".start .solid");
   expect(get(".source-option small")).toBeNull();
   await click(".source-option button");
+  await click('[aria-label="gameplay"] .disclosure');
+  await click('[aria-label="hit results"] .disclosure');
+  const results = '[aria-label="hit results"] ';
+  expect(document.querySelectorAll(results + ".entry")).toHaveLength(1);
+  expect(get(results + ".entry").textContent).toBe("hit0");
+  await click('[aria-label="source for hit0"]');
+  expect(get(".sources.wide")).toBeTruthy();
+  expect(document.querySelectorAll(".source-grid > div")).toHaveLength(1);
+  await click(".source-option:nth-child(2) button");
+  expect(get('[aria-label="source for hit0"]').textContent).toBe("red");
+  await click(".sources .solid");
+  expect(get('[aria-label="source for hit0"]').textContent).toBe("blue");
+  await click('[aria-label="undo"]');
+  expect(get('[aria-label="source for hit0"]').textContent).toBe("red");
+  await click('[aria-label="gameplay"] .disclosure');
   await click('[aria-label="song select"] .disclosure');
   await click('[aria-label="source for carousel category"]');
   await click(".source-option:nth-child(2) button");
+  await click(".sources .solid");
   await click('[aria-label="carousel"] .disclosure');
   expect(get('[aria-label="source for star2"]').textContent).toBe("not in mix");
   expect(
@@ -89,6 +108,7 @@ it("loads one collection, reveals the selected source, and exports original fold
   await click('[aria-label="selection buttons"] .disclosure');
   await click('[aria-label="source for selection-mode"]');
   await click(".source-option:nth-child(2) button");
+  await click(".sources .solid");
   expect(get('[aria-label="source for selection-mode-over"]').textContent).toBe(
     "not in mix",
   );
@@ -108,6 +128,7 @@ it("loads one collection, reveals the selected source, and exports original fold
   });
   expect(document.querySelectorAll(".source-option")).toHaveLength(1);
   await click(".source-option button");
+  await click(".sources .solid");
   expect(get('[aria-label="source for cursor category"]').textContent).toBe(
     "blue",
   );

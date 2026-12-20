@@ -44,7 +44,8 @@ import {
   matches,
 } from "./categories";
 import { SourceButton, SourcePicker, type SourceChoice } from "./source";
-import { groupKeys, mixSource, unitKeys } from "./mix";
+import { groupAnimations, firstFrame, filePlan } from "./animations";
+import { groupKeys, mixSource, unitScope } from "./mix";
 import { Category } from "./category";
 import { Titlebar, win } from "./window";
 import { Picture, Circles, usePlayer } from "./media";
@@ -114,9 +115,11 @@ function Confirm({ p, close }: { p: Prompt; close: () => void }) {
 }
 function Start({
   demo,
+  importing,
   children,
 }: {
   demo: () => void;
+  importing: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -200,16 +203,12 @@ function Start({
           <path d="M191 76L181 93L201 88Z" fill="#fff" />
         </svg>
       </div>
-      {children ?? (
-        <div className="bar spread">
-          <div>
-            <h2>drop skins here</h2>
-          </div>
-          <button className="link" onClick={demo}>
-            try two demo skins <ArrowRight />
-          </button>
-        </div>
-      )}
+      <div className={children ? "bar home-actions" : "bar spread"}>
+        {children ?? <h2>drop skins here</h2>}
+        <button className="link" onClick={demo} disabled={importing}>
+          try demo skins <ArrowRight />
+        </button>
+      </div>
     </div>
   );
 }
@@ -239,6 +238,7 @@ function App() {
     [message, notify] = useState(""),
     [prompt, ask] = useState<Prompt>(),
     [drop, drag] = useState(false);
+  const output = useMemo(() => filePlan(plan, skins), [plan, skins]);
   const [choice, pickSource] = useState<SourceChoice>();
   const [saved, record] = useState<Plan>();
   const player = usePlayer((e) => notify(e));
@@ -297,7 +297,7 @@ function App() {
   }
   function add(newSkins: Skin[]) {
     if (!newSkins.length) return;
-    setSkins([...skins, ...newSkins]);
+    setSkins([...skins, ...newSkins.map(groupAnimations)]);
     if (!base) start(newSkins[0]);
   }
   function newSkin() {
@@ -327,7 +327,9 @@ function App() {
           filters: [{ name: "Images and sounds", extensions: mediaExtensions }],
         }));
       if (!paths?.length) return;
-      const elements = await invoke<Skin>("import_elements", { paths });
+      const elements = groupAnimations(
+        await invoke<Skin>("import_elements", { paths }),
+      );
       elements.name = "files " + (elements.id + 1);
       setSkins([...skins, elements]);
       update(patch(plan, elements.items, { source: elements.id }));
@@ -375,7 +377,10 @@ function App() {
             if (batch.skipped.length)
               failures.push("skipped " + batch.skipped.join(", "));
             if (!batch.skins.length) return;
-            setSkins((previous) => [...previous, ...batch.skins]);
+            setSkins((previous) => [
+              ...previous,
+              ...batch.skins.map(groupAnimations),
+            ]);
             if (firstBatch) {
               if (batch.skins[0].origin !== "folder") start(batch.skins[0]);
               firstBatch = false;
@@ -554,12 +559,10 @@ function App() {
   }
   function unitChoice(key: string): SourceChoice {
     const section = sections.find((s) => s.keys.includes(key))!;
-    const keys = unitKeys(section, key);
-    const group =
-      keys.length === section.keys.length ? section.name : undefined;
+    const { keys, group } = unitScope(section, key);
     return {
       name: group ?? display(key),
-      keys: group ? groupKeys(section, sections) : keys,
+      keys,
       group,
       focus: key,
     };
@@ -589,9 +592,10 @@ function App() {
                 ? "Show .osk in folder"
                 : "Show in folder",
             action: () =>
-              void invoke("reveal_element", { source: source.id, key }).catch(
-                (e) => notify(String(e)),
-              ),
+              void invoke("reveal_element", {
+                source: source.id,
+                key: firstFrame(source, key),
+              }).catch((e) => notify(String(e))),
           },
         ],
       });
@@ -698,7 +702,7 @@ function App() {
           player.button(has ? plan : initial(fallback), k, k)
         ) : (
           <Picture
-            mix={page === 0}
+            skin={fallback}
             item={k}
             plan={has ? plan : initial(fallback)}
             thumb
@@ -801,7 +805,7 @@ function App() {
       if (!path) return;
       if (!folder && !/\.osk$/i.test(path)) path += ".osk";
       const n = await invoke<number>(folder ? "export_folder" : "export_skin", {
-        plan,
+        plan: output,
         path,
         name,
       });
@@ -982,14 +986,15 @@ function App() {
           </div>
           {!base ? (
             <Start
+              importing={!!importing}
               demo={() =>
-                void task("generating demos…", async () =>
+                void task("loading demos…", async () =>
                   add(await invoke<Skin[]>("demos")),
                 )
               }
             >
               {skins.length ? (
-                <div className="bar home-actions">
+                <>
                   <button
                     className="solid"
                     onClick={() =>
@@ -1006,7 +1011,7 @@ function App() {
                     <Plus />
                     new skin
                   </button>
-                </div>
+                </>
               ) : undefined}
             </Start>
           ) : page === 0 && !sections.length && base.blank ? (
@@ -1145,7 +1150,7 @@ function App() {
                         ) : (
                           <div>
                             <Picture
-                              mix={page === 0}
+                              skin={before}
                               item={active}
                               plan={original}
                             />
@@ -1173,7 +1178,11 @@ function App() {
                       <div className="compare">
                         {[original, available ? plan : original].map((p, i) => (
                           <div key={i}>
-                            <Picture mix={page === 0} item={active} plan={p} />
+                            <Picture
+                              skin={i && available ? source : before}
+                              item={active}
+                              plan={p}
+                            />
                             <span>{i ? "after" : "before"}</span>
                           </div>
                         ))}
@@ -1225,7 +1234,7 @@ function App() {
                         ) : (
                           <HueShift
                             key={source.id + "/" + active}
-                            item={active}
+                            item={firstFrame(source, active)}
                             source={source.id}
                             edit={current}
                             change={(edit) =>
@@ -1247,13 +1256,16 @@ function App() {
                   <>
                     <h2>{display(sample)}</h2>
                     <div className="mix-sample">
-                      <Picture mix item={sample} plan={plan} />
+                      <Picture
+                        skin={skins[edits[sample]?.source ?? plan.base]}
+                        mix
+                        item={sample}
+                        plan={plan}
+                      />
                     </div>
                     <button
                       className="box wide"
-                      onClick={() =>
-                        pickSource({ ...unitChoice(sample), full: true })
-                      }
+                      onClick={() => pickSource(unitChoice(sample))}
                     >
                       full view
                     </button>
@@ -1278,16 +1290,16 @@ function App() {
           ) : page === 6 ? (
             <Config base={base} plan={plan} update={update} />
           ) : page === 7 ? (
-            <Extras plan={plan} update={update} />
+            <Extras output={output} plan={plan} update={update} />
           ) : page === 8 ? (
             song ? (
               <div className="song-stage">
-                <SongSelect plan={plan} />
+                <SongSelect plan={output} />
               </div>
             ) : (
               <Viewer
                 base={base}
-                plan={plan}
+                plan={output}
                 session={previewSession.current}
               />
             )

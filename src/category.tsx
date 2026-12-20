@@ -63,7 +63,13 @@ export function Category({
       >
         {expanded ? <ChevronDown /> : <ChevronRight />}
         {thumbnail && !expanded && (
-          <Picture mix thumb item={thumbnail} plan={plan} />
+          <Picture
+            skin={skins[plan.edits[thumbnail]?.source ?? plan.base]}
+            mix
+            thumb
+            item={thumbnail}
+            plan={plan}
+          />
         )}
         <span>{name.replace(/^(mania|taiko|catch) /, "")}</span>
         <small>{keys.length}</small>

@@ -8,6 +8,7 @@ mod defaults;
 mod demo;
 mod optimize;
 mod pixels;
+mod preview_assets;
 mod recolor;
 mod skin;
 #[cfg(test)]
@@ -129,7 +130,7 @@ impl Plan {
         if let Some(ini) = base.files.get("skin.ini") {
             files.insert("skin.ini".into(), ini.clone());
         }
-        for stem in viewer::SONG_LAYERS {
+        for stem in viewer::song_layers() {
             let key = format!("image/{stem}");
             let edit = self.edits.get(&key);
             if edit.is_some_and(|e| e.removed)
@@ -144,6 +145,19 @@ impl Plan {
         }
         config::apply(&mut files, &self.ini)?;
         viewer::song_select(&files)
+    }
+    fn preview_scene(mut self, lib: &[Arc<Skin>]) -> Result<viewer::Scene> {
+        self.edits.retain(|key, _| !key.starts_with("sound/"));
+        let mut files = self.assemble(lib, false)?;
+        let base = self.base(lib)?;
+        let prefix = self.digit_prefix(base);
+        preview_assets::gameplay(&mut files, &prefix)?;
+        let mut scene = viewer::scene(&files, &prefix)?;
+        viewer::key_overlay(
+            &mut scene,
+            std::iter::once(base).chain(lib.iter().map(Arc::as_ref)),
+        );
+        Ok(scene)
     }
     fn circle_sample(&self, lib: &[Arc<Skin>]) -> Result<image::RgbaImage> {
         let base = self.base(lib)?;
@@ -392,8 +406,8 @@ async fn export_originals(lib: State<'_, Library>, path: String) -> Reply<Vec<St
 }
 #[tauri::command]
 async fn demos(lib: State<'_, Library>) -> Reply<Vec<Summary>> {
-    let pair = work(|| Ok([demo::generate(false)?, demo::generate(true)?])).await?;
-    Ok(pair.into_iter().map(|s| store_skin(&lib, s)).collect())
+    let skins = work(demo::library).await?;
+    Ok(store_import(&lib, skins, vec![]).skins)
 }
 #[tauri::command]
 async fn clear(app: tauri::AppHandle, lib: State<'_, Library>) -> Reply<()> {
@@ -430,9 +444,15 @@ async fn preview(
     key: String,
     thumb: bool,
     composite: Option<bool>,
+    gameplay: Option<bool>,
 ) -> Reply<tauri::ipc::Response> {
     let lib = lib.0.lock().unwrap().clone();
     work(move || {
+        if gameplay == Some(true) {
+            return Ok(tauri::ipc::Response::new(preview_assets::sample(
+                &plan, &lib, &key,
+            )?));
+        }
         if composite == Some(true) && key == "image/hitcircle" {
             let mut sample = plan.circle_sample(&lib)?;
             if thumb {
@@ -477,11 +497,10 @@ async fn preview(
 async fn proof(lib: State<'_, Library>, plan: Plan) -> Reply<circles::Proof> {
     let lib = lib.0.lock().unwrap().clone();
     work(move || {
-        circles::proof(
-            &plan.assemble(&lib, true)?,
-            &plan.digit_prefix(plan.base(&lib)?),
-            &plan.recipe,
-        )
+        let mut files = plan.assemble(&lib, true)?;
+        let prefix = plan.digit_prefix(plan.base(&lib)?);
+        preview_assets::circles(&mut files, &prefix)?;
+        circles::proof(&files, &prefix, &plan.recipe)
     })
     .await
 }
@@ -549,7 +568,7 @@ async fn digit_sample(lib: State<'_, Library>, mut plan: Plan) -> Reply<Sample> 
         let prefix = plan.digit_prefix(base);
         plan.recipe.mode = "original".into();
 
-        let files = plan.assemble(&lib, true)?;
+        let mut files = plan.assemble(&lib, true)?;
         let digits = (0..10)
             .map(|i| {
                 files
@@ -558,6 +577,7 @@ async fn digit_sample(lib: State<'_, Library>, mut plan: Plan) -> Reply<Sample> 
                     .map(|d| uri(d))
             })
             .collect();
+        preview_assets::circles(&mut files, &prefix)?;
         let proof = circles::proof(&files, &prefix, &plan.recipe)?;
         Ok(Sample {
             digits,
@@ -574,14 +594,9 @@ async fn measure(lib: State<'_, Library>, plan: Plan, name: String) -> Reply<opt
     work(move || Ok(plan.prepare(&lib, &name)?.1)).await
 }
 #[tauri::command]
-async fn scene(lib: State<'_, Library>, mut plan: Plan) -> Reply<viewer::Scene> {
+async fn scene(lib: State<'_, Library>, plan: Plan) -> Reply<viewer::Scene> {
     let lib = lib.0.lock().unwrap().clone();
-    work(move || {
-        plan.edits.retain(|key, _| !key.starts_with("sound/"));
-        let files = plan.assemble(&lib, false)?;
-        viewer::scene(&files, &plan.digit_prefix(plan.base(&lib)?))
-    })
-    .await
+    work(move || plan.preview_scene(&lib)).await
 }
 #[tauri::command]
 async fn song_select(lib: State<'_, Library>, plan: Plan) -> Reply<viewer::Scene> {

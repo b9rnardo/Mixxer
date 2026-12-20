@@ -26,7 +26,7 @@ in **export**, choose **export all .osk** and pick a destination to save each lo
 
 ## make your first mix
 
-1. drop a couple of `.osk` files or skin folders into mixxer. after opening a folder, choose **start a mix** to pick a base or **new skin** to start from scratch. reopening mixxer restores the folder list and leaves the base unselected. if you don’t have any handy, click **try two demo skins**.
+1. drop a couple of `.osk` files or skin folders into mixxer. after opening a folder, choose **start a mix** to pick a base or **new skin** to start from scratch. reopening mixxer restores the folder list and leaves the base unselected. if you don’t have any handy, click **try demo skins**. builds with the legacy skin include **osu! default** alongside **violet hour** and **sea glass**. select it in the sidebar as your base or pick it as the source for a single element.
 2. open **mix** and find **cursor**. pick another skin from the menu next to the category to swap the cursor and its trail together. if you’re using the demos, try the **sea glass** cursor on **violet hour**.
 3. open **preview** and switch between **original** and **edited**. playback stays at the same point so you can see the difference.
 4. in **export**, give your mix a name and choose **export .osk** or **save folder**. pick a new destination for the result.
@@ -45,15 +45,15 @@ categories start closed in **mix**, **hitsounds**, **colors** and **cleanup**. s
 
 ### swap a whole category or just one file
 
-in **mix**, choose a source next to **gameplay** for a complete set of hit objects. open the arrow to change just one group, then open that group for individual files. **hitcircle** swaps the circle, overlay, numbers and their spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
+in **mix**, choose a source next to **gameplay** for a complete set of hit objects. open the arrow to change just one group, then open that group for individual files. the **hitcircle** group swaps the circle, overlay, numbers and their spacing. expand it and choose the **hitcircle** file to replace only the circle, keeping your current overlay, digits and spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
 
 expand **song select** to swap the carousel, selection buttons, back button, mode indicators or menu layout separately. the main source changes the whole menu. button changes include their hover images. **mods** contains the individual modifier icons.
 
 open **hud** for **score**, **combo** and **leaderboard numbers**. under **other modes**, expand **mania**, **taiko** or **catch** to edit that mode on its own. shared images appear once. the categories follow [rockroller’s list of skinnable files][asset-list] with separate groups for common edits such as approach circles and slider circles.
 
-choose **full view** to compare skins before applying one with **use skin**. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. **all images** shows the individual files. the sample uses the first frame of animated back buttons and approximates missing graphics.
+the element picker opens in **full view**. compare skins and click **use skin** to apply one, or switch to **compact view** for one-click selection. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. **all images** shows the individual files. the sample loops animated back buttons and approximates missing graphics.
 
-choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. changing one frame’s source switches the animation together in both resolutions. use **reset source** to return to the base, or undo to restore your previous mix.
+choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. each animation appears as one looping element in the list and source picker. changing its source replaces the entire sequence, including both resolutions and any static fallback. use **reset source** to return to the base, or undo to restore your previous mix.
 
 - check several items and use **choose source** to change the selection. **mixed** means the group uses more than one skin.
 - mixxer reads custom number and mania image paths from `skin.ini` so you can find them alongside the standard elements.
@@ -212,12 +212,13 @@ the generator draws at four times sd resolution and samples each sd and hd image
 
 [rosu-map](https://github.com/maxohn/rosu-map) reads timing, sample sets, difficulty and slider paths. mixxer’s [timeline](src/timeline.ts) and [canvas renderer](src/gameplay.ts) draw on a 512 × 384 playfield using the map’s approach rate and circle size. [osucad’s standard ruleset](https://github.com/minetoblend/osucad/tree/cd7736cceca7ca979436093416203f8a4e166866/packages/ruleset-osu/src) informed this implementation.
 
-the preview favors hd textures, falls back to sd and ignores beatmap skin overrides. it can load up to 128 mebibytes of textures and 120 frames per animation. mixxer doesn’t bundle the game’s default assets. missing textures appear blank in layer previews, while gameplay can draw simple shapes or text in their place.
+the preview favors hd textures, falls back to sd and ignores beatmap skin overrides. it can load up to 128 mebibytes of textures and 120 frames per animation. when a local preview pack is available, gameplay fills missing images and hitsounds from the legacy skin. an existing sd image takes priority over a default hd image, including transparent layers. the preview keeps custom animation sequences together. these fallbacks stay out of your exports unless you explicitly use the demo as your base or pick its elements.
 
 - skins with `cursormiddle` use a continuous [cursor trail][cursor-trail]. other skins use separate trail images.
 - [followpoints][followpoints] leave a slider at its final endpoint, including repeats. their [animation][animation] loops once per second unless the skin specifies a frame rate.
 - autoplay shows 100.00% accuracy. oversized percent textures shift the digits without drawing a visible symbol. the exported texture stays intact.
-- the key counter simulates alternating keyboard presses. it uses the skin’s `scoreentry` digits and approximates the button labels and missing digits with lato. combo numbers appear only when the skin defines a combo prefix and supplies the digits.
+- the key counter simulates alternating keyboard presses. it uses the skin’s `scoreentry` digits first. the supplied aller font is used for game interface text, including key labels and the song selection preview. it leaves skin digits and the font picker alone. when available, local osu!stable resources can supply missing counter digits. builds without the supplied font can use local game labels, installed aller or lato.
+- combo numbers appear only when the skin defines a combo prefix and supplies the digits.
 - preview hides solid dark score panels it recognizes in full-width health bar backgrounds. the exported image keeps the original panel.
 - scores, judgments and spinner motion are approximate.
 
@@ -229,7 +230,7 @@ mixxer’s approach to swapping files and categories was inspired by [osuskinmix
 
 the digit editor and settings panel take cues from the [osu! hitcircle generator](https://corne2plum3.github.io/osu-hitcircle-generator.github.io/) and [osuck’s skin.ini editor](https://skins.osuck.net/tools/skin.ini). the tools in **extras** draw on [optimized-hd2sd](https://github.com/breadles5/optimized-hd2sd) and [pingo](https://css-ig.net/pingo).
 
-mixxer’s editor and demo skins are original. ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
+mixxer’s editor, violet hour and sea glass are original. the optional osu! default demo uses the supplied osu!legacy skin. ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
 
 ### skinning references
 

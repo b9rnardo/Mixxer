@@ -7,8 +7,10 @@ use crate::{
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::BTreeMap;
+mod stable;
+pub use stable::key_overlay;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Sprite {
     pub url: String,
     width: f32,
@@ -19,7 +21,7 @@ pub struct Scene {
     pub sprites: BTreeMap<String, Sprite>,
     pub config: config::Fields,
 }
-pub const SONG_LAYERS: &[&str] = &[
+const SONG_LAYERS: &[&str] = &[
     "songselect-top",
     "songselect-bottom",
     "menu-button-background",
@@ -28,7 +30,6 @@ pub const SONG_LAYERS: &[&str] = &[
     "selection-mods",
     "selection-random",
     "selection-options",
-    "menu-back-0",
     "menu-back",
     "selection-ranked",
     "star",
@@ -125,10 +126,17 @@ fn layers(
     })
 }
 
+pub fn song_layers() -> impl Iterator<Item = String> {
+    SONG_LAYERS
+        .iter()
+        .map(|s| s.to_string())
+        .chain((0..120).map(|i| format!("menu-back-{i}")))
+}
+
 pub fn song_select(files: &Files) -> Result<Scene> {
     layers(files, |add| {
-        for stem in SONG_LAYERS {
-            add(stem, stem)?;
+        for stem in song_layers() {
+            add(&stem, &stem)?;
         }
         Ok(())
     })

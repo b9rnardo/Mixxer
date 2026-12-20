@@ -4,6 +4,7 @@ export type Skin = {
   name: string;
   id: number;
   items: string[];
+  animations?: Record<string, { frames: string[]; files: string[] }>;
   prefix: string;
   count: number;
   config?: Record<string, string>;

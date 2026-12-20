@@ -11,7 +11,6 @@ export type SourceChoice = {
   group?: string;
   settingGroups?: string[];
   focus?: string;
-  full?: boolean;
 };
 
 export function SourceButton({
@@ -68,7 +67,7 @@ function Details({
   const group =
     choice.group ?? skin.groups?.[choice.keys[0]] ?? category(choice.keys[0]);
   const [parts, showParts] = useState(false);
-  const song = group === "song select";
+  const song = group === "song select" && choice.keys.length > 1;
   const toggle = song && (
     <button className="link song-parts" onClick={() => showParts(!parts)}>
       {parts ? "song select" : "all images"}
@@ -100,7 +99,7 @@ function Details({
             {digits.map((key, i) => (
               <div key={i}>
                 {key ? (
-                  <Picture plan={plan} item={key} />
+                  <Picture skin={skin} plan={plan} item={key} />
                 ) : (
                   <div className="picture">–</div>
                 )}
@@ -119,7 +118,7 @@ function Details({
                 player.button(plan, key, skin.id + key, label(key))
               ) : (
                 <>
-                  <Picture plan={plan} item={key} />
+                  <Picture skin={skin} plan={plan} item={key} />
                   <small>{label(key)}</small>
                 </>
               )}
@@ -149,7 +148,7 @@ export function SourcePicker({
   const [search, filter] = useState("");
   const [error, report] = useState("");
   const player = usePlayer(report);
-  const [full, expand] = useState(!!choice.full);
+  const [full, expand] = useState(choice.group !== "base");
   const [candidate, inspect] = useState<number>();
   const basePicker = choice.group === "base";
   useEffect(() => {
@@ -253,7 +252,13 @@ export function SourcePicker({
               ) : sound(key) ? (
                 player.button(initial(skin), key, String(skin.id))
               ) : (
-                <Picture mix item={key} plan={initial(skin)} thumb />
+                <Picture
+                  skin={skin}
+                  mix={!!choice.group}
+                  item={key}
+                  plan={initial(skin)}
+                  thumb
+                />
               )}
               <button onClick={() => select(skin)}>
                 <span>{skin.name}</span>

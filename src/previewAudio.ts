@@ -21,18 +21,13 @@ export class PreviewAudio {
     this.buffers = buffers;
     this.layered =
       (plan.ini.LayeredHitSounds ?? base.config?.LayeredHitSounds) !== "0";
-    const available = new Set([...base.items, ...Object.keys(plan.edits)]);
     const names = new Set([
       ...chart.notes.flatMap((n) => n.sounds.flat()),
       "normal-slidertick",
       "soft-slidertick",
       "drum-slidertick",
     ]);
-    const keys = [...names].filter(
-      (id) =>
-        available.has("sound/" + id) && !plan.edits["sound/" + id]?.removed,
-    );
-    if (!keys.length) return "no matching hitsounds";
+    const keys = [...names];
     const resumed = this.context.resume();
     const load = async (id: string) => {
       const key = "sound/" + id;
@@ -41,6 +36,7 @@ export class PreviewAudio {
           plan: { ...plan, edits: { [key]: plan.edits[key] ?? {} } },
           key,
           thumb: false,
+          gameplay: true,
         });
         if (this.closed || buffers !== this.buffers || !bytes.byteLength)
           return;

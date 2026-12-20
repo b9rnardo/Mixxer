@@ -2327,13 +2327,14 @@ dependencies = [
 
 [[package]]
 name = "mixxer"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "fontdb",
  "hound",
  "image",
+ "memchr",
  "oxipng",
  "regex",
  "rosu-map",

@@ -2,6 +2,16 @@
 
 [local setup](../README.md#building-from-source)
 
+## local preview resources
+
+to include a legacy skin and aller font in a local build, run this before starting the dev server or building the app.
+
+```sh
+python3 scripts/preview_assets.py "/path/to/Unknown.osk" "/path/to/Aller.ttf"
+```
+
+the script copies the font and packs the legacy skin’s images, sounds and credits for the **osu! default** demo and gameplay preview under `src-tauri/preview-assets/`. this folder is ignored by git. the app works without the original downloads once built. a checkout without this folder uses the two original demos and built-in drawing and text fallbacks.
+
 ## run the tests
 
 the font tests need arial, dejavu sans or liberation sans. to include gameplay rendering tests and save sample frames, set `MIXXER_PROOF_DIR` before running both suites. the rust tests create the demo skin and chart that the frontend tests render.

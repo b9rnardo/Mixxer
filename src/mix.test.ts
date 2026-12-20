@@ -86,7 +86,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (method === "digit_sample")
       return { digits: [], circles: [], prefix: "default", overlap: 1 };
     if (method !== "demos") throw new Error(method);
-    return ["base", "donor"].map((name, id) => ({
+    return ["base", "donor", "osu! default"].map((name, id) => ({
       id,
       name,
       combo: "#fff000",
@@ -158,6 +158,7 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
         ? ".sources .link"
         : ".source-option:nth-child(" + (Number(value) + 1) + ") button",
     );
+    if (value !== "reset") await click(".sources .solid");
   };
   expect(document.body.textContent).not.toMatch(
     /osu! skin editor|originals stay untouched/i,
@@ -195,8 +196,22 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
     }),
   );
   await click("footer button:last-child");
+  expect(get(".start button").textContent).toContain("try demo skins");
   await click(".start button");
   expectClosed();
+  expect(get(".library button:nth-of-type(3)").textContent).toContain(
+    "osu! default",
+  );
+  await click(".library button:nth-of-type(3)");
+  expect(get(".library [aria-pressed=true]").textContent).toContain(
+    "osu! default",
+  );
+  await click(".library button:nth-of-type(1)");
+  await change("source for cursor category", "2");
+  expect(get('[aria-label="source for cursor category"]').textContent).toBe(
+    "osu! default",
+  );
+  await click('[aria-label="undo"]');
   expect(get('[aria-label="hitcircle"]')).toBeNull();
   expect(get(".list")?.textContent).not.toMatch(/hitsounds|sounds/);
   await click('[aria-label="other modes"] .disclosure');
@@ -223,7 +238,7 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(get('[aria-label="source for default-1"]')).toBeNull();
   await click('[aria-label="defaults"] .disclosure');
   await click('[aria-label="source for defaults category"]');
-  await click(".sources .view-size");
+  expect(get(".sources .view-size").textContent).toBe("compact view");
   await click(".source-option:nth-child(2) button");
   expect(document.querySelectorAll(".digit-grid > div")).toHaveLength(10);
   expect(get('[aria-label="source for defaults category"]').textContent).toBe(
@@ -248,6 +263,26 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   await change("source for defaults category", "reset");
   expect(current("default-0")).toBe("base");
   expect(current("default-1")).toBe("base");
+  await click('[aria-label="source for hitcircle"]');
+  expect(get(".sources .view-size").textContent).toBe("compact view");
+  await click(".source-option:nth-child(2) button");
+  expect(document.querySelectorAll(".source-grid > div")).toHaveLength(1);
+  await click(".sources .solid");
+  expect(current("hitcircle")).toBe("donor");
+  expect(current("hitcircleoverlay")).toBe("base");
+  expect(current("defaults category")).toBe("base");
+  await click('[aria-label="reset selection"]');
+  expect(current("hitcircle")).toBe("base");
+  await change("source for hitcircle category", "1");
+  expect(current("hitcircle")).toBe("donor");
+  expect(current("hitcircleoverlay")).toBe("donor");
+  expect(current("defaults category")).toBe("donor");
+  await change("source for hitcircle", "0");
+  expect(current("hitcircle")).toBe("base");
+  expect(current("hitcircleoverlay")).toBe("donor");
+  expect(current("defaults category")).toBe("donor");
+  await change("source for hitcircle category", "reset");
+  expect(current("defaults category")).toBe("base");
   await click('[aria-label="select defaults category"]');
   expect(document.querySelectorAll(".mix-section input:checked").length).toBe(
     3,
@@ -262,6 +297,7 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(get('[aria-label="normal"]')).toBeNull();
   await click('[aria-label="source for gameplay hitsounds category"]');
   await click(".source-option:nth-child(2) button:last-child");
+  await click(".sources .solid");
   expectClosed();
   expect(current("interface sounds category")).toBe("base");
   await enter(".list .search input", "spinnerbonus");
@@ -281,6 +317,7 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(current("soft-hitnormal")).toBe("0");
   await click('[aria-label="source for gameplay hitsounds category"]');
   await click(".source-option:nth-child(2) button:last-child");
+  await click(".sources .solid");
   expect(current("soft-hitnormal")).toBe("");
   expect(current("normal-hitclap")).toBe("1");
   await click('[aria-label="undo"]');

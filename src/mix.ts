@@ -1,3 +1,4 @@
+import { frameOwner } from "./animations";
 import { hasItem } from "./categories";
 import { type Skin, type Plan, label } from "./model";
 
@@ -11,28 +12,29 @@ export function groupKeys(section: Section, sections: Section[]) {
 // A frame, SD/HD pair or slider overlay should never leave stale variants behind.
 function family(key: string) {
   if (!key.startsWith("image/")) return key;
-  const stem = label(key);
+  const stem = label(frameOwner(key) ?? key);
   if (/^selection-(mode|mods|random|options)(-over)?$/.test(stem))
     return stem.replace(/-over$/, "");
-  if (/^sliderb(?:\d+|-nd|-spec)?$/.test(stem)) return "sliderb";
+  if (/^sliderb(?:-nd|-spec)?$/.test(stem)) return "sliderb";
   if (/^slider(start|end)circle(overlay)?$/.test(stem))
     return stem.replace(/overlay$/, "");
-  if (/^pippidon(clear|fail|idle|kiai)\d*$/.test(stem))
-    return stem.replace(/\d+$/, "");
-  if (
-    /^(hit(?:0|50|100k?|300[gk]?)|followpoint|sliderfollowcircle|scorebar-colour|menu-back|play-skip|ranking-(accuracy|maxcombo)|comboburst.*|mania-.+|taiko-.+|taiko(?:hit|big)circleoverlay|fruit-.+|lighting[ln])(-\d+)?$/.test(
-      stem,
-    )
-  )
-    return stem.replace(/-\d+$/, "");
-  return key;
+  return stem;
 }
 
 export function unitKeys(section: Section, key: string) {
-  if (key === "image/hitcircle" || key === "image/cursor") return section.keys;
+  if (key === "image/cursor") return section.keys;
   const id = family(key);
-  if (id === key) return [key];
   return section.keys.filter((k) => family(k) === id);
+}
+
+// A skin without an overlay still has a single-file action and a group action.
+export function unitScope(section: Section, key: string) {
+  const keys = unitKeys(section, key);
+  const group =
+    section.name !== "hitcircle" && keys.length === section.keys.length
+      ? section.name
+      : undefined;
+  return { keys, group };
 }
 
 const settings: Record<string, string[]> = {
