@@ -242,16 +242,34 @@ impl CircleLayers {
     }
 }
 
+// The mix picker only needs one circle, not a full folder snapshot or slider proof.
+pub fn sample(files: &Files, prefix: &str, combo: [u8; 3]) -> Result<RgbaImage> {
+    let circle = CircleLayers::load(files, "hitcircle", combo)?;
+    let digit = layer(files, &format!("{prefix}-1"), 2)?.map(|img| scaled(&img, 0.8));
+    let mut out = RgbaImage::new(HEIGHT, HEIGHT);
+    circle.paint(
+        &mut out,
+        HEIGHT as i64 / 2,
+        digit.as_ref(),
+        overlay_above(&skin::ini(files)),
+    );
+    Ok(out)
+}
+
+fn overlay_above(ini: &str) -> bool {
+    skin::value(ini, "HitCircleOverlayAboveNumber")
+        .or_else(|| skin::value(ini, "HitCircleOverlayAboveNumer"))
+        .as_deref()
+        != Some("0")
+}
+
 pub fn proof(files: &Files, prefix: &str, r: &Recipe) -> Result<Proof> {
     let ini = skin::ini(files);
     let overlap = skin::value(&ini, "HitCircleOverlap")
         .and_then(|v| v.parse::<i32>().ok())
         .unwrap_or(-2)
         .clamp(-2048, 2048);
-    let above = skin::value(&ini, "HitCircleOverlayAboveNumber")
-        .or_else(|| skin::value(&ini, "HitCircleOverlayAboveNumer"))
-        .as_deref()
-        != Some("0");
+    let above = overlay_above(&ini);
     let combo = pixels::rgb(&r.combo)?;
     let circle = CircleLayers::load(files, "hitcircle", combo)?;
     let head = CircleLayers::load(files, "sliderstartcircle", combo)?;

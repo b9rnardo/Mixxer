@@ -18,6 +18,8 @@ each time you open mixxer, it checks github releases in the background. when a n
 
 click **open folder** and select the skins directory inside osu!. each skin appears under its folder name, even if two skins have the same name in `skin.ini`. you can also open a single skin folder. mixxer reads files from disk as needed, so keep the folders in place while editing.
 
+the first few skins appear while the rest load. mixxer remembers the folder paths and keeps a local index of filenames and folder modification times. it checks the folders again at startup, reads each `skin.ini` and loads images and audio on demand. reopening a folder won’t add duplicate skins. **clear session** forgets the folders and clears the index. the original files stay in place.
+
 right-click an element in **mix**, **hitsounds** or **colors** and choose **show in folder**. mixxer selects the original files in finder or file explorer, including both resolutions when available. if you switched the source, the menu follows that skin. **show .osk in folder** selects the source archive for packaged skins.
 
 in **export**, choose **export all .osk** and pick a destination to save each loaded skin folder as a separate archive. mixxer adds a number to existing filenames and keeps your current edits separate. use **export .osk** for the edited mix.
@@ -43,13 +45,13 @@ categories start closed in **mix**, **hitsounds**, **colors** and **cleanup**. s
 
 ### swap a whole category or just one file
 
-expand a category in **mix** to pick a source for each item. for example, if you like the new cursor but prefer the old trail, change just `cursortrail` back to your base skin.
+in **mix**, click the source beside a category, search for a skin and choose it. **hitcircle** swaps the circle, overlay, numbers and their spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
 
-the numbers next to a skin tell you how many files match. if you see `3/5`, mixxer replaces three items and leaves the other two alone. a **mixed** category can contain items from different skins or items you’ve left out.
+choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. changing one frame’s source switches the animation together in both resolutions. use **reset source** to return to the base, or undo to restore your previous mix.
 
-- check several items to edit them together. the inspector shows the settings for the item in focus.
-- when you search, changes apply only to the results. clear the search before using **reset category** to reset everything in that group.
-- **reset color** keeps your choice of source. **reset selection** also undoes source changes.
+- check several items and use **choose source** to change the selection. **mixed** means the group uses more than one skin.
+- **extra images** and **extra sounds** keep alternate files separate from the main elements. paths used by custom number sets and mania images in `skin.ini` stay in their respective groups.
+- in **colors** and **hitsounds**, source changes apply to matching items. **reset color** keeps your choice of source.
 
 ### adjust hitsounds
 

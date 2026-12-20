@@ -44,6 +44,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("[General]", SWITCHES),
     ("[Colours]", COLORS),
     ("[Fonts]", OVERLAPS),
+    ("[Fonts]", &["ScorePrefix", "ComboPrefix"]),
 ];
 pub fn read(files: &Files) -> Fields {
     let text = skin::ini(files);
@@ -112,6 +113,9 @@ pub fn apply(files: &mut Files, changes: &Fields) -> Result<()> {
                     },
                     "Invalid number for {key}."
                 );
+            } else if k.ends_with("Prefix") {
+                value = value.replace('\\', "/");
+                ensure!(skin::safe(&value), "Invalid font prefix.");
             } else if k == "Version" {
                 ensure!(
                     value == "latest"

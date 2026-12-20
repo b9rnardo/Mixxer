@@ -7,9 +7,11 @@ export type Skin = {
   prefix: string;
   count: number;
   config?: Record<string, string>;
+  groups?: Record<string, string>;
   combo: string;
 };
 export type Edit = {
+  removed?: boolean;
   source?: number;
   target?: string;
   saturation?: number;
@@ -72,6 +74,7 @@ export function patch(plan: Plan, keys: string[], change: Edit | null) {
   const edits = { ...plan.edits };
   for (const key of keys) {
     const next = change ? { ...edits[key], ...change } : {};
+    if (change?.source !== undefined) delete next.removed;
     if (next.source === plan.base) delete next.source;
     if (next.pitch === 0) delete next.pitch;
     if (next.speed === 100) delete next.speed;

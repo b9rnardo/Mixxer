@@ -1199,7 +1199,8 @@ fn skins_collection_keeps_origins_and_exports_separate_archives() -> Result<()> 
     fs::create_dir(root.join("broken"))?;
     fs::write(root.join("broken/Skin.ini"), b"HitCirclePrefix: ../unsafe")?;
 
-    let (skins, skipped) = skin::import(&root)?;
+    let children = skin::collection(&root)?.unwrap();
+    let (skins, skipped) = skin::import_folders(&children, None);
     assert_eq!(skipped, ["broken"]);
     let lib: Vec<_> = skins.into_iter().map(Arc::new).collect();
     assert_eq!(lib.len(), 2);
@@ -1262,12 +1263,169 @@ fn standalone_folder_and_loose_elements_keep_original_paths() -> Result<()> {
     fs::write(&file, b"cursor")?;
     fs::create_dir(tmp.path().join("extras"))?;
     fs::write(tmp.path().join("extras/file.png"), b"other")?;
-    let (skins, skipped) = skin::import(tmp.path())?;
-    assert_eq!(skins.len(), 1);
-    assert!(skipped.is_empty());
-    assert_eq!(skins[0].snapshot()?.len(), 2);
+    assert!(skin::collection(tmp.path())?.is_none());
+    assert_eq!(skin::open_one(tmp.path(), None)?.snapshot()?.len(), 2);
     let loose = skin::load_elements(&[file.to_string_lossy().into_owned()])?;
     assert_eq!(loose.original_paths("image/cursor")?, [&file]);
     assert_eq!(loose.summary(0).origin, Some("files"));
+    Ok(())
+}
+
+#[test]
+fn folder_index_tracks_paths_without_copying_assets_or_duplicating_entries() -> Result<()> {
+    let tmp = tempdir()?;
+    let root = tmp.path().join("Skins");
+    let dir = root.join("Alpha");
+    let cache = tmp.path().join("indexes");
+    fs::create_dir_all(dir.join("font"))?;
+    fs::write(
+        dir.join("skin.ini"),
+        "[Fonts]\nScorePrefix: Font\\n\n[Mania]\nNoteImage0: Font\\note\n",
+    )?;
+    fs::write(dir.join("font/n-1.png"), "original-image-content")?;
+    fs::write(dir.join("font/note-0.png"), "other")?;
+    fs::write(dir.join("hitcircle.png"), "original-image-content")?;
+    fs::write(dir.join("silent.wav"), audio::wav(&[], 44100, 1)?)?;
+    let children = skin::collection(&root)?.unwrap();
+    let lib = Library::default();
+    let scan = || skin::import_folders(&children, Some(&cache));
+    let (first, skipped) = scan();
+    assert!(skipped.is_empty());
+    assert_eq!(first[0].files.len(), 1);
+    assert!(!first[0].snapshot()?.contains_key("silent.wav"));
+    let batch = store_import(&lib, first, skipped);
+    assert_eq!(batch.skins[0].groups["image/font/n-1"], "score");
+    assert_eq!(batch.skins[0].groups["image/font/note-0"], "mania");
+    let path = fs::read_dir(&cache)?.next().unwrap()?.path();
+    let index = fs::read_to_string(&path)?;
+    assert!(index.contains("hitcircle.png"));
+    assert!(!index.contains("original-image-content") && !index.contains("NoteImage0"));
+    let (second, skipped) = scan();
+    let batch = store_import(&lib, second, skipped);
+    assert_eq!(batch.duplicates, 1);
+    assert!(batch.skins.is_empty());
+    assert_eq!(lib.0.lock().unwrap().len(), 1);
+    fs::write(dir.join("hitcircle.png"), "updated")?;
+    fs::write(dir.join("skin.ini"), "[Fonts]\nHitCirclePrefix: font/n\n")?;
+    let (reopened, _) = scan();
+    assert_eq!(reopened[0].read("hitcircle.png")?.as_slice(), b"updated");
+    assert!(reopened[0].items.contains_key("digit/1"));
+    fs::rename(dir.join("font/n-1.png"), dir.join("font/n-2.png"))?;
+    let (changed, _) = scan();
+    assert!(changed[0].items.contains_key("digit/2"));
+    assert!(!changed[0].items.contains_key("digit/1"));
+    fs::write(&path, b"invalid cache")?;
+    let (rebuilt, _) = scan();
+    assert_eq!(rebuilt[0].items, changed[0].items);
+    assert_eq!(fs::read_dir(&cache)?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn replacing_a_set_removes_unused_variants_only_from_the_export() -> Result<()> {
+    let base = Skin::new(
+        Files::from([
+            ("hitcircle.png".into(), b"sd".to_vec().into()),
+            ("hitcircle@2x.png".into(), b"hd".to_vec().into()),
+            ("hitcircleoverlay.png".into(), b"old".to_vec().into()),
+            ("hitcircleoverlay@2x.png".into(), b"old".to_vec().into()),
+            ("extra/hitcircleoverlay.png".into(), b"keep".to_vec().into()),
+            ("hit50-0.png".into(), b"old".to_vec().into()),
+            ("hit50-1.png".into(), b"old".to_vec().into()),
+        ]),
+        "base",
+    )?;
+    let donor = Skin::new(
+        Files::from([
+            ("hitcircle.png".into(), b"new circle".to_vec().into()),
+            ("hit50@2x.png".into(), b"new result".to_vec().into()),
+        ]),
+        "source",
+    )?;
+    let lib = [Arc::new(base), Arc::new(donor)];
+    let mut mix = plan("original");
+    for stem in [
+        "hitcircle",
+        "hitcircleoverlay",
+        "hit50",
+        "hit50-0",
+        "hit50-1",
+    ] {
+        let key = format!("image/{stem}");
+        let removed = !lib[1].items.contains_key(&key);
+        mix.edits.insert(
+            key,
+            Edit {
+                source: Some(1),
+                removed,
+                ..Default::default()
+            },
+        );
+    }
+    let tmp = tempdir()?;
+    let path = tmp.path().join("mix.osk");
+    mix.export(&lib, "mix", &path)?;
+    let reopened = skin::load(&path)?;
+    assert_eq!(reopened.files.len(), 4);
+    assert_eq!(reopened.files["hit50@2x.png"].as_slice(), b"new result");
+    assert_eq!(reopened.files["hitcircle.png"].as_slice(), b"new circle");
+    assert_eq!(
+        reopened.files["extra/hitcircleoverlay.png"].as_slice(),
+        b"keep"
+    );
+    assert_eq!(lib[0].files.len(), 7);
+    Ok(())
+}
+
+#[test]
+fn mixed_circle_thumbnail_uses_selected_layers_and_custom_digits() -> Result<()> {
+    let png = |color| {
+        pixels::encode(
+            &image::RgbaImage::from_pixel(18, 18, image::Rgba(color)),
+            false,
+        )
+    };
+    let base = Skin::new(
+        Files::from([
+            ("hitcircle.png".into(), png([255, 255, 255, 255])?.into()),
+            ("hitcircleoverlay.png".into(), png([255, 0, 0, 255])?.into()),
+            ("default-1.png".into(), png([0, 0, 255, 255])?.into()),
+        ]),
+        "base",
+    )?;
+    let donor = Skin::new(
+        Files::from([
+            (
+                "skin.ini".into(),
+                b"[Fonts]\nHitCirclePrefix: My/Num".to_vec().into(),
+            ),
+            ("hitcircle.png".into(), png([255, 255, 255, 255])?.into()),
+            ("my/num-1.png".into(), png([0, 255, 0, 255])?.into()),
+        ]),
+        "source",
+    )?;
+    let lib = [Arc::new(base), Arc::new(donor)];
+    let mut mix = plan("original");
+    assert_eq!(
+        mix.circle_sample(&lib)?.get_pixel(160, 160).0,
+        [255, 0, 0, 255]
+    );
+    for key in ["image/hitcircle", "image/hitcircleoverlay", "digit/1"] {
+        mix.edits.insert(
+            key.to_owned(),
+            Edit {
+                source: Some(1),
+                removed: key.ends_with("overlay"),
+                ..Default::default()
+            },
+        );
+    }
+    let thumbnail = mix.circle_sample(&lib)?;
+    assert_eq!(thumbnail.get_pixel(160, 160).0, [0, 255, 0, 255]);
+    let out = mix.output(&lib, "mix")?;
+    assert_eq!(
+        thumbnail,
+        circles::sample(&out, "default", pixels::rgb(&mix.recipe.combo)?)?
+    );
     Ok(())
 }

@@ -114,6 +114,12 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
     },
   );
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
     await import("./main");
@@ -128,8 +134,17 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
       select.value = value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-  const change = (label: string, value: string) =>
-    changeSelect('select[aria-label="' + label + '"]', value);
+  const change = async (label: string, value: string) => {
+    const button = 'button[aria-label="' + label + '"]';
+    if (!get(button))
+      return changeSelect('select[aria-label="' + label + '"]', value);
+    await click(button);
+    await click(
+      value === "reset"
+        ? ".sources .link"
+        : ".source-option:nth-child(" + (Number(value) + 1) + ") button",
+    );
+  };
   expect(document.body.textContent).not.toMatch(
     /osu! skin editor|originals stay untouched/i,
   );
@@ -149,9 +164,7 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   await click(".imports button:first-child");
   expectClosed();
   await click('[aria-label="cursor"] .disclosure');
-  expect(
-    (get('[aria-label="source for cursor"]') as HTMLSelectElement).value,
-  ).toBe("1");
+  expect(get('[aria-label="source for cursor"]').textContent).toBe("files 2");
   await click("nav button:nth-child(10)");
   await click(".review .solid");
   expect(requests).toHaveBeenCalledWith(
@@ -177,20 +190,24 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(get('[aria-label="source for default-1"]')).toBeNull();
   await click('[aria-label="defaults"] .disclosure');
   await change("source for defaults category", "1");
-  const current = (k: string) =>
-    (get('[aria-label="source for ' + k + '"]') as HTMLSelectElement).value;
-  expect(current("default-0")).toBe("1");
-  expect(current("default-1")).toBe("1");
-  expect(current("hitcircle")).toBe("0");
+  const current = (k: string) => {
+    const control = get('[aria-label="source for ' + k + '"]');
+    return control instanceof HTMLSelectElement
+      ? control.value
+      : control.textContent;
+  };
+  expect(current("default-0")).toBe("donor");
+  expect(current("default-1")).toBe("donor");
+  expect(current("hitcircle")).toBe("base");
   await change("source for default-1", "0");
-  expect(
-    get('[aria-label="source for defaults category"] option').textContent,
-  ).toBe("mixed");
+  expect(get('[aria-label="source for defaults category"]').textContent).toBe(
+    "mixed",
+  );
   await click('[aria-label="undo"]');
-  expect(current("default-1")).toBe("1");
+  expect(current("default-1")).toBe("donor");
   await change("source for defaults category", "reset");
-  expect(current("default-0")).toBe("0");
-  expect(current("default-1")).toBe("0");
+  expect(current("default-0")).toBe("base");
+  expect(current("default-1")).toBe("base");
   await click('[aria-label="select defaults category"]');
   expect(document.querySelectorAll(".mix-section input:checked").length).toBe(
     3,

@@ -1,49 +1,69 @@
 import { label, sound, type Plan, type Skin } from "./model";
 
-// The order here is also the navigation order. Match paths by basename so
-// related assets inside subfolders appear next to their root-level variants.
+// Only root assets or paths explicitly referenced by skin.ini belong to game groups.
 const categories: [string, RegExp][] = [
-  ["hitcircle", /^hitcircle/],
-  ["defaults", /^default-\d$/],
-  ["approach circle", /^approachcircle/],
-  ["cursor", /^(cursor|smoke)/],
-  ["sliders", /^(slider|reversearrow)/],
-  ["follow points", /^followpoint/],
-  ["spinner", /^spinner/],
-  ["hit results", /^(hit(0|50|100|300)|lighting)/],
-  ["score", /^score-/],
-  ["combo", /^(combo|count[123]|ready|go\b)/],
-  ["health bar", /^(scorebar|healthbar)/],
+  ["hitcircle", /^hitcircle(?:overlay)?$/],
+  ["approach circle", /^approachcircle$/],
+  ["cursor", /^(?:cursor(?:middle|trail|-ripple|-smoke)?|smoke)$/],
+  [
+    "sliders",
+    /^(?:slider(?:b(?:\d+|-nd|-spec)?|(?:start|end)circle(?:overlay)?|followcircle(?:-\d+)?|scorepoint|point10|point30|endmiss|tickmiss)|reversearrow)$/,
+  ],
+  ["follow points", /^followpoint(?:-\d+)?$/],
+  ["spinner", /^spinner-/],
+  [
+    "hit results",
+    /^(?:hit(?:0|50|100k?|300[gk]?)|lighting|particle(?:50|100|300))(?:-\d+)?$/,
+  ],
+  ["score", /^(?:score|scoreentry)-(?:[0-9]|comma|dot|percent|x|pp)$/],
+  ["combo", /^(?:combo(?:burst(?:-\d+)?|-\w+)|count[123]|ready|go)$/],
+  ["health bar", /^scorebar-/],
   [
     "gameplay",
-    /^(play-|section-|warningarrow|arrow-|multi-skipped|inputoverlay|key-)/,
+    /^(play-|section-|warningarrow|arrow-|multi-skipped|inputoverlay|key-|masking-border)/,
   ],
   ["pause & fail", /^(pause-|fail-|continue)/],
-  ["ranking", /^ranking-/],
-  ["mods", /^selection-mod/],
+  ["ranking", /^(ranking-|rank-forum)/],
+  ["mods", /^selection-mod(?:-|s(?:-|$))/],
   [
     "song select",
     /^(selection-|songselect-|star|mode-|menu-button-background|beatmap-|grade-)/,
   ],
   [
     "menu",
-    /^(menu-|button-|back-|welcome|jukebox-|chat-|user-|notify-|multi-)/,
+    /^(menu-|button-|back-|welcome|jukebox-|chat-|user-|notify-|multi-|options-)/,
   ],
+  ["editor", /^hitcircleselect$/],
+  ["target practice", /^target(?:-.*)?$/],
   ["taiko", /^(taiko|pippidon)/],
-  ["catch", /^(fruit-|catcher-|catch-|banana)/],
-  ["mania", /^mania/],
+  ["catch", /^(fruit-|catcher-|catch-|banana|comboburst-fruits)/],
+  ["mania", /^(mania|lighting[ln]|comboburst-mania)/],
+  [
+    "extra images",
+    /^(hitcircle|approachcircle|cursor|slider|followpoint|score-)/,
+  ],
   ["other images", /.*/],
 ];
 const order = [
-  ...categories.map(([name]) => name),
+  "hitcircle",
+  "defaults",
+  ...categories.slice(1).map(([name]) => name),
   "hitsounds",
   "interface sounds",
+  "extra sounds",
   "other sounds",
 ];
 const natural = new Intl.Collator("en", { numeric: true });
 export function category(key: string) {
   if (key.startsWith("digit/")) return "defaults";
-  const stem = label(key).split("/").pop()!;
+  // Active number files already have digit keys, including custom prefixes.
+  if (/^image\/default-\d$/.test(key)) return "extra images";
+  const stem = label(key);
+  if (
+    stem.includes("/") ||
+    /(?:[- _](?:backup|copy|old|alt)| \(\d+\))$/.test(stem)
+  )
+    return sound(key) ? "extra sounds" : "extra images";
   if (sound(key)) {
     if (
       /^((taiko-)?(normal|soft|drum)-|spinner|combobreak|slider|nightcore-)/.test(
@@ -61,6 +81,7 @@ export function category(key: string) {
 }
 
 const audioCategories: [string, RegExp][] = [
+  ["extra sounds", /\/|(?:[- _](?:backup|copy|old|alt)| \(\d+\))$/],
   ["normal", /^normal-(?!-*slider)/],
   ["soft", /^soft-(?!-*slider)/],
   ["drum", /^drum-(?!-*slider)/],
@@ -81,7 +102,7 @@ const audioCategories: [string, RegExp][] = [
 ];
 
 export function audioCategory(key: string) {
-  const stem = label(key).split("/").pop()!;
+  const stem = label(key);
   return audioCategories.find(([, pattern]) => pattern.test(stem))![0];
 }
 
@@ -91,10 +112,19 @@ export function catalog(
 ) {
   const audioOnly = mode === "hitsounds";
   const sections = new Map<string, string[]>();
-  const keys = new Set(skins.flatMap((s) => s.items));
+  const keys = new Set<string>();
+  const groups = new Map<string, string>();
+  for (const skin of skins) {
+    for (const key of skin.items) keys.add(key);
+    for (const [key, group] of Object.entries(skin.groups ?? {})) {
+      if (!groups.has(key)) groups.set(key, group);
+    }
+  }
   for (const key of keys) {
     if (mode !== "mix" && audioOnly !== sound(key)) continue;
-    const name = audioOnly ? audioCategory(key) : category(key);
+    const name = audioOnly
+      ? audioCategory(key)
+      : (groups.get(key) ?? category(key));
     if (!sections.has(name)) sections.set(name, []);
     sections.get(name)!.push(key);
   }
@@ -138,20 +168,36 @@ export function filterSections(
     .filter((s) => s.keys.length > 0);
 }
 
-export function sourceSummary(plan: Plan, keys: string[], skins: Skin[]) {
+export function sourceId(plan: Plan, keys: string[], skins: Skin[]) {
   const base = skins[plan.base];
   const ids = new Set(
-    keys.map(
-      (k) =>
-        plan.edits[k]?.source ?? (base.items.includes(k) ? base.id : undefined),
-    ),
+    keys
+      .map(
+        (k) =>
+          plan.edits[k]?.source ?? (hasItem(base, k) ? base.id : undefined),
+      )
+      .filter((id) => id !== undefined),
   );
   if (ids.size > 1) return "mixed";
   const [id] = ids;
+  return id;
+}
+export function sourceSummary(plan: Plan, keys: string[], skins: Skin[]) {
+  const id = sourceId(plan, keys, skins);
+  if (id === "mixed") return id;
   return id === undefined ? "not in mix" : skins[id].name;
 }
 
+// Skin summaries are immutable. Reuse the index across category rows and renders.
+const itemSets = new WeakMap<string[], Set<string>>();
+export function hasItem(skin: Skin, key: string) {
+  let items = itemSets.get(skin.items);
+  if (!items) {
+    items = new Set(skin.items);
+    itemSets.set(skin.items, items);
+  }
+  return items.has(key);
+}
 export function matches(keys: string[], skin: Skin) {
-  const files = new Set(skin.items);
-  return keys.filter((k) => files.has(k));
+  return keys.filter((k) => hasItem(skin, k));
 }

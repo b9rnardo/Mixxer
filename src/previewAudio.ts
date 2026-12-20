@@ -28,7 +28,10 @@ export class PreviewAudio {
       "soft-slidertick",
       "drum-slidertick",
     ]);
-    const keys = [...names].filter((id) => available.has("sound/" + id));
+    const keys = [...names].filter(
+      (id) =>
+        available.has("sound/" + id) && !plan.edits["sound/" + id]?.removed,
+    );
     if (!keys.length) return "no matching hitsounds";
     const resumed = this.context.resume();
     const load = async (id: string) => {

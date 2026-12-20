@@ -20,7 +20,7 @@ use serde::Deserialize;
 use skin::{Files, Skin, Summary};
 use std::{
     collections::BTreeMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use tauri::State;
@@ -37,6 +37,7 @@ fn uri(bytes: &[u8]) -> String {
 #[derive(Deserialize, Clone, Default)]
 #[serde(default)]
 struct Edit {
+    removed: bool,
     source: Option<usize>,
     pitch: Option<i32>,
     speed: Option<u32>,
@@ -69,6 +70,7 @@ impl Plan {
     fn item(&self, lib: &[Arc<Skin>], key: &str) -> Result<Files> {
         let base = self.base(lib)?;
         let e = self.edits.get(key).cloned().unwrap_or_default();
+        ensure!(!e.removed, "Element omitted from mix.");
         let source = lib
             .get(e.source.unwrap_or(self.base))
             .context("Unknown source.")?;
@@ -97,6 +99,9 @@ impl Plan {
             };
             let mut data = source.read(p)?;
             if key.starts_with("sound/") {
+                if audio::empty(&data) {
+                    continue;
+                }
                 if e.audio() {
                     let Some(clip) =
                         audio::render_clip(&data, e.pitch.unwrap_or(0), e.speed.unwrap_or(100))?
@@ -116,6 +121,28 @@ impl Plan {
             result.insert(name, data);
         }
         Ok(result)
+    }
+    fn circle_sample(&self, lib: &[Arc<Skin>]) -> Result<image::RgbaImage> {
+        let base = self.base(lib)?;
+        let mut files = Files::new();
+        if let Some(ini) = base.files.get("skin.ini") {
+            files.insert("skin.ini".into(), ini.clone());
+        }
+        for key in ["image/hitcircle", "image/hitcircleoverlay", "digit/1"] {
+            let edit = self.edits.get(key);
+            if edit.is_some_and(|e| e.removed) || (key == "digit/1" && self.defaults.is_some()) {
+                continue;
+            }
+            if edit.and_then(|e| e.source).is_some() || base.items.contains_key(key) {
+                files.extend(self.item(lib, key)?);
+            }
+        }
+        config::apply(&mut files, &self.ini)?;
+        let prefix = self.digit_prefix(base);
+        if let Some(settings) = &self.defaults {
+            defaults::generate(&mut files, &prefix, settings)?;
+        }
+        circles::sample(&files, &prefix, pixels::rgb(&self.recipe.combo)?)
     }
     fn digit_prefix(&self, base: &Skin) -> String {
         if self.defaults.is_some() {
@@ -162,12 +189,18 @@ impl Plan {
             {
                 continue;
             }
-            let replacement = self
-                .item(lib, key)
-                .with_context(|| format!("Cannot process {key}"))?;
-            if replacement.is_empty() && self.edits[key].source.is_some_and(|id| id != self.base) {
-                continue;
-            }
+            let edit = &self.edits[key];
+            let replacement = if edit.removed {
+                Files::new()
+            } else {
+                let item = self
+                    .item(lib, key)
+                    .with_context(|| format!("Cannot process {key}"))?;
+                if item.is_empty() && edit.source.is_some_and(|id| id != self.base) {
+                    continue;
+                }
+                item
+            };
             if let Some(paths) = base.items.get(key) {
                 for p in paths {
                     files.remove(p);
@@ -232,19 +265,73 @@ async fn import_elements(lib: State<'_, Library>, paths: Vec<String>) -> Reply<S
     let skin = work(move || skin::load_elements(&paths)).await?;
     Ok(store_skin(&lib, skin))
 }
-#[derive(serde::Serialize)]
+#[derive(Default, serde::Serialize)]
 struct Imported {
     skins: Vec<Summary>,
     skipped: Vec<String>,
+    children: Option<Vec<PathBuf>>,
+    duplicates: usize,
 }
-#[tauri::command]
-async fn import_skin(lib: State<'_, Library>, path: String) -> Reply<Imported> {
-    let (skins, skipped) = work(move || skin::import(Path::new(&path))).await?;
-    Ok(Imported {
-        skins: skins.into_iter().map(|s| store_skin(&lib, s)).collect(),
+
+fn store_import(lib: &Library, skins: Vec<Skin>, skipped: Vec<String>) -> Imported {
+    let mut list = lib.0.lock().unwrap();
+    let mut batch = Imported {
         skipped,
+        ..Default::default()
+    };
+    for skin in skins {
+        if skin.folder.is_some() && list.iter().any(|s| s.folder == skin.folder) {
+            batch.duplicates += 1;
+            continue;
+        }
+        batch.skins.push(skin.summary(list.len()));
+        list.push(Arc::new(skin));
+    }
+    batch
+}
+
+fn index_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    #[cfg(all(feature = "portable", windows, target_arch = "x86_64"))]
+    let profile = {
+        let _ = app;
+        std::env::current_exe().ok()?.with_file_name("mixxer-data")
+    };
+    #[cfg(not(all(feature = "portable", windows, target_arch = "x86_64")))]
+    let profile = tauri::Manager::path(app).app_cache_dir().ok()?;
+    Some(profile.join("skin-index-v1"))
+}
+
+#[tauri::command]
+async fn import_skin(
+    app: tauri::AppHandle,
+    lib: State<'_, Library>,
+    path: PathBuf,
+) -> Reply<Imported> {
+    let cache = index_dir(&app);
+    let (skins, children) = work(move || {
+        if let Some(children) = skin::collection(&path)? {
+            return Ok((Vec::new(), Some(children)));
+        }
+        Ok((vec![skin::open_one(&path, cache.as_deref())?], None))
+    })
+    .await?;
+    Ok(Imported {
+        children,
+        ..store_import(&lib, skins, Vec::new())
     })
 }
+
+#[tauri::command]
+async fn import_folders(
+    app: tauri::AppHandle,
+    lib: State<'_, Library>,
+    paths: Vec<PathBuf>,
+) -> Reply<Imported> {
+    let cache = index_dir(&app);
+    let (skins, skipped) = work(move || Ok(skin::import_folders(&paths, cache.as_deref()))).await?;
+    Ok(store_import(&lib, skins, skipped))
+}
+
 #[tauri::command]
 async fn reveal_element(lib: State<'_, Library>, source: usize, key: String) -> Reply<()> {
     let skin = lib
@@ -283,8 +370,15 @@ async fn demos(lib: State<'_, Library>) -> Reply<Vec<Summary>> {
     Ok(pair.into_iter().map(|s| store_skin(&lib, s)).collect())
 }
 #[tauri::command]
-fn clear(lib: State<Library>) {
-    lib.0.lock().unwrap().clear()
+async fn clear(app: tauri::AppHandle, lib: State<'_, Library>) -> Reply<()> {
+    lib.0.lock().unwrap().clear();
+    work(move || {
+        if let Some(dir) = index_dir(&app) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        Ok(())
+    })
+    .await
 }
 #[tauri::command]
 async fn main_color(lib: State<'_, Library>, source: usize, key: String) -> Reply<Option<String>> {
@@ -309,9 +403,19 @@ async fn preview(
     plan: Plan,
     key: String,
     thumb: bool,
+    composite: Option<bool>,
 ) -> Reply<tauri::ipc::Response> {
     let lib = lib.0.lock().unwrap().clone();
     work(move || {
+        if composite == Some(true) && key == "image/hitcircle" {
+            let mut sample = plan.circle_sample(&lib)?;
+            if thumb {
+                sample = image::DynamicImage::ImageRgba8(sample)
+                    .thumbnail(96, 96)
+                    .into_rgba8();
+            }
+            return Ok(tauri::ipc::Response::new(pixels::encode(&sample, false)?));
+        }
         let item = plan.item(&lib, &key)?;
         let audio = key.starts_with("sound/");
         let data = if audio {
@@ -482,6 +586,7 @@ fn main() {
             new_skin,
             import_elements,
             import_skin,
+            import_folders,
             reveal_element,
             export_originals,
             demos,

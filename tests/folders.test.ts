@@ -23,6 +23,12 @@ it("loads one collection, reveals the selected source, and exports original fold
       disconnect() {}
     },
   );
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   document.body.innerHTML = '<div id="root"></div>';
   open.mockResolvedValueOnce("/osu/Skins").mockResolvedValueOnce("/exports");
   menu.mockResolvedValue({ popup, close: vi.fn() });
@@ -33,7 +39,7 @@ it("loads one collection, reveals the selected source, and exports original fold
         skins: ["red", "blue"].map((name, id) => ({
           id,
           name,
-          items: ["image/cursor"],
+          items: id ? ["image/cursor"] : ["image/cursor", "image/cursortrail"],
           origin: "folder",
           prefix: "default",
           count: 2,
@@ -57,11 +63,29 @@ it("loads one collection, reveals the selected source, and exports original fold
   expect(invoke).toHaveBeenCalledWith("import_skin", { path: "/osu/Skins" });
   expect(document.querySelectorAll(".library button")).toHaveLength(2);
   await click('[aria-label="cursor"] .disclosure');
-  const select = get('[aria-label="source for cursor"]') as HTMLSelectElement;
+  expect(JSON.parse(localStorage.getItem("mixxer.folders.v1")!)).toEqual([
+    "/osu/Skins",
+  ]);
+  await click('[aria-label="source for cursor"]');
+  const search = get(".sources input") as HTMLInputElement;
   await act(async () => {
-    select.value = "1";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(search, "blu");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  expect(document.querySelectorAll(".source-option")).toHaveLength(1);
+  await click(".source-option button");
+  expect(get('[aria-label="source for cursor category"]').textContent).toBe(
+    "blue",
+  );
+  expect(get('[aria-label="source for cursortrail"]').textContent).toBe(
+    "not in mix",
+  );
+  await click('[aria-label="undo"]');
+  expect(get('[aria-label="source for cursortrail"]').textContent).toBe("red");
+  await click('[aria-label="redo"]');
   await act(async () => {
     get(".row .entry").dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),

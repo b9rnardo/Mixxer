@@ -51,7 +51,7 @@ it("groups digits, sound and image variants once in gameplay order", () => {
     "image/sliderscorepoint",
   ]);
   expect(category("image/selection-mod-hardrock")).toBe("mods");
-  expect(category("image/extra/scorebar-colour-1")).toBe("health bar");
+  expect(category("image/scorebar-colour-1")).toBe("health bar");
   expect(category("sound/menuhit")).toBe("interface sounds");
 });
 it("narrows category changes to matches and keeps missing files", () => {
@@ -117,4 +117,43 @@ it("uses mix categories for colors and leaves out sounds", () => {
   expect(
     filterSections(colors, "defaults", "font/n-9", base.prefix)[0].keys,
   ).toEqual(["digit/9"]);
+});
+
+it("separates unused variants and preserves configured gameplay paths", () => {
+  const skin = {
+    ...base,
+    groups: { "image/font/my-0": "score", "image/notes/left": "mania" },
+    items: [
+      "image/hitcircle",
+      "image/hitcircleoverlay",
+      "image/hitcircleselect",
+      "image/hitcircleoverlay-0",
+      "image/hitcircle copy",
+      "image/alt/hitcircleoverlay",
+      "image/extra/scorebar-colour-1",
+      "image/scoreentry-1",
+      "image/font/my-0",
+      "image/notes/left",
+      "image/particle100",
+      "image/rank-forum",
+      "sound/extras/normal-hitnormal",
+    ],
+  };
+  const sections = catalog([skin]);
+  const keys = (name: string) => sections.find((s) => s.name === name)?.keys;
+  expect(keys("hitcircle")).toEqual([
+    "image/hitcircle",
+    "image/hitcircleoverlay",
+  ]);
+  expect(keys("editor")).toEqual(["image/hitcircleselect"]);
+  expect(keys("extra images")).toHaveLength(4);
+  expect(keys("extra sounds")).toEqual(["sound/extras/normal-hitnormal"]);
+  expect(keys("score")).toEqual(["image/font/my-0", "image/scoreentry-1"]);
+  expect(keys("mania")).toEqual(["image/notes/left"]);
+  expect(keys("hit results")).toEqual(["image/particle100"]);
+  expect(keys("ranking")).toEqual(["image/rank-forum"]);
+  expect(keys("other images")).toBeUndefined();
+  expect(sections.flatMap((s) => s.keys).sort()).toEqual(
+    [...skin.items].sort(),
+  );
 });

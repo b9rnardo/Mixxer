@@ -1150,3 +1150,79 @@ footer {
 .cleanup summary span {
   margin-left: 10px;
 }
+
+.source-button {
+  min-width: 0;
+  padding: 0 7px;
+  height: 30px;
+  justify-content: space-between;
+}
+.category .source-button {
+  border: 1px solid var(--line);
+}
+.source-button:hover {
+  outline: 1px solid var(--border);
+}
+.source-button span,
+.source-option span,
+.sources h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-button svg,
+.source-option small,
+.sources small {
+  flex: none;
+  color: var(--muted);
+}
+.sources[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  width: min(490px, 82vw);
+  max-height: 76vh;
+  font-size: 13px;
+}
+.sources .bar {
+  margin: 0;
+  justify-content: space-between;
+}
+.sources .search {
+  flex: none;
+}
+.source-list {
+  overflow: auto;
+  min-height: 60px;
+  overscroll-behavior: contain;
+}
+.source-option {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.source-option:hover,
+.source-option:focus-within {
+  background: var(--tint);
+}
+.source-option button {
+  height: 34px;
+  justify-content: flex-start;
+}
+.source-option button.play {
+  justify-content: center;
+}
+.source-option span {
+  margin-right: auto;
+}
+.source-option svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.sources .link {
+  align-self: flex-start;
+}

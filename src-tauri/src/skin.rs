@@ -1,3 +1,4 @@
+mod index;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
 use std::{
@@ -31,6 +32,7 @@ pub struct Summary {
     pub count: usize,
     pub origin: Option<&'static str>,
     pub config: crate::config::Fields,
+    pub groups: BTreeMap<String, &'static str>,
 }
 pub fn ini(files: &Files) -> String {
     files
@@ -102,9 +104,15 @@ pub fn safe(path: &str) -> bool {
 fn normalize(name: &str) -> String {
     name.replace('\\', "/").to_lowercase()
 }
+fn is_sound(name: &str) -> bool {
+    matches!(
+        name.rsplit_once('.'),
+        Some((_, "wav" | "ogg" | "flac" | "mp3"))
+    )
+}
 pub fn key(path: &str, prefix: &str) -> Option<String> {
     let (stem, ext) = path.rsplit_once('.')?;
-    if matches!(ext, "ogg" | "mp3" | "wav" | "flac") {
+    if is_sound(path) {
         return Some(format!("sound/{stem}"));
     }
     if !matches!(ext, "png" | "jpg" | "jpeg") {
@@ -119,6 +127,74 @@ pub fn key(path: &str, prefix: &str) -> Option<String> {
     }
     Some(format!("image/{stem}"))
 }
+// skin.ini can override the normal root-level filenames for fonts and mania.
+fn configured_groups(
+    files: &Files,
+    items: &BTreeMap<String, Vec<String>>,
+) -> BTreeMap<String, &'static str> {
+    let mut groups = BTreeMap::new();
+    let config = ini(files);
+    let mut mania = false;
+    for line in config.lines() {
+        let line = line.split("//").next().unwrap().trim();
+        if line.starts_with('[') {
+            mania = line.eq_ignore_ascii_case("[mania]");
+            continue;
+        }
+        let Some((field, raw)) = line.split_once(':') else {
+            continue;
+        };
+        let field = field.trim().to_ascii_lowercase();
+        let path = normalize(raw.trim().trim_matches('"'));
+        if path.is_empty() {
+            continue;
+        }
+        if matches!(field.as_str(), "scoreprefix" | "comboprefix") {
+            let group = if field == "scoreprefix" {
+                "score"
+            } else {
+                "combo"
+            };
+            for glyph in [
+                "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "x", "dot", "comma", "percent",
+                "pp",
+            ] {
+                let key = format!("image/{path}-{glyph}");
+                if items.contains_key(&key) {
+                    groups.entry(key).or_insert(group);
+                }
+            }
+        } else if mania
+            && [
+                "keyimage",
+                "noteimage",
+                "stage",
+                "lighting",
+                "hit",
+                "warningarrow",
+            ]
+            .iter()
+            .any(|prefix| field.starts_with(prefix))
+        {
+            let stem = path.strip_suffix(".png").unwrap_or(&path);
+            let key = format!("image/{stem}");
+            for (name, _) in items
+                .range(key.clone()..)
+                .take_while(|(name, _)| name.starts_with(&key))
+            {
+                if *name == key
+                    || name[key.len()..]
+                        .strip_prefix('-')
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                {
+                    groups.insert(name.clone(), "mania");
+                }
+            }
+        }
+    }
+    groups
+}
+
 impl Skin {
     pub fn blank() -> Result<Self> {
         let ini = b"[General]\r\nName: untitled\r\nVersion: latest\r\n";
@@ -133,7 +209,7 @@ impl Skin {
     fn indexed(
         mut files: Files,
         fallback: &str,
-        mut originals: BTreeMap<String, PathBuf>,
+        originals: BTreeMap<String, PathBuf>,
     ) -> Result<Self> {
         let config = ini(&files);
         let prefix =
@@ -156,20 +232,12 @@ impl Skin {
             variants.push(path.clone());
             true
         });
-        // Folder images stay on disk. Only audio and empty files need content
-        // checks during indexing, alongside the configuration.
-        originals.retain(|path, _| {
-            if files.contains_key(path) {
-                return true;
-            }
+        // Index folder media by name. Empty audio containers are filtered on use.
+        for path in originals.keys() {
             if let Some(k) = key(path, &prefix) {
-                if k.starts_with("sound/") {
-                    return false;
-                }
                 items.entry(k).or_default().push(path.clone());
             }
-            true
-        });
+        }
         ensure!(
             items.values().any(|paths| !paths.is_empty())
                 || (files.len() == 1
@@ -223,6 +291,10 @@ impl Skin {
                 .with_context(|| format!("Cannot load {name}"))?;
             total += bytes.len() as u64;
             ensure!(total <= SKIN_LIMIT, "Skin exceeds import limits.");
+            if (bytes.is_empty() && media(name)) || (is_sound(name) && crate::audio::empty(&bytes))
+            {
+                continue;
+            }
             files.insert(name.clone(), bytes);
         }
         Ok(files)
@@ -290,6 +362,7 @@ impl Skin {
         Summary {
             id,
             config: crate::config::read(&self.files),
+            groups: configured_groups(&self.files, &self.items),
             name: self.name.clone(),
             items: self
                 .items
@@ -361,65 +434,58 @@ pub fn load_elements(paths: &[String]) -> Result<Skin> {
     Ok(skin)
 }
 
-fn folder(path: &Path) -> Result<Skin> {
+fn media(name: &str) -> bool {
+    key(name, "default").is_some() || name.ends_with(".webp") || name.ends_with(".gif")
+}
+
+fn folder(path: &Path, cache: Option<&Path>, child: bool) -> Result<Option<Skin>> {
     let root = path.canonicalize()?;
+    let cache_file = cache.map(|dir| index::Index::path(dir, &root));
+    let cached = cache_file
+        .as_ref()
+        .and_then(|p| index::Index::restore(p, &root));
+    let fresh = cached.is_none();
+    let index = match cached {
+        Some(index) => index,
+        None => {
+            if child && !is_skin(&root)? {
+                return Ok(None);
+            }
+            index::Index::scan(&root)?
+        }
+    };
     let mut originals = BTreeMap::new();
-    let mut files = Files::new();
-    let mut total = 0;
-    for entry in walkdir::WalkDir::new(&root)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            let name = e.file_name().to_string_lossy();
-            e.depth() == 0 || (!name.starts_with('.') && !name.eq_ignore_ascii_case("__macosx"))
-        })
-    {
-        let entry = entry?;
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let name = normalize(
-            entry
-                .path()
-                .strip_prefix(&root)?
-                .to_str()
-                .context("Invalid file name.")?,
-        );
-        ensure!(safe(&name), "Unsafe path in skin.");
-        let size = entry.metadata()?.len();
-        if size == 0
-            && (key(&name, "default").is_some()
-                || name.ends_with(".webp")
-                || name.ends_with(".gif"))
-        {
-            continue;
-        }
-        ensure!(
-            size <= FILE_LIMIT && total + size <= SKIN_LIMIT && originals.len() < 15000,
-            "Skin exceeds import limits."
-        );
+    for relative in &index.files {
+        ensure!(safe(relative), "Unsafe path in skin.");
         ensure!(
             originals
-                .insert(name.clone(), entry.path().to_owned())
+                .insert(relative.to_lowercase(), root.join(relative))
                 .is_none(),
             "Duplicate file names in skin."
         );
-        if name == "skin.ini" || key(&name, "default").is_some_and(|k| k.starts_with("sound/")) {
-            add_file(
-                &mut files,
-                &mut total,
-                &name,
-                &mut File::open(entry.path())?,
-            )?;
-        } else {
-            total += size;
-        }
+    }
+    let mut files = Files::new();
+    if let Some(ini) = originals.get("skin.ini") {
+        ensure!(
+            ini.canonicalize()?.starts_with(&root) && ini.is_file(),
+            "Invalid skin file."
+        );
+        let mut total = 0;
+        add_file(&mut files, &mut total, "skin.ini", &mut File::open(ini)?)?;
     }
     let label = path.file_name().unwrap_or_default().to_string_lossy();
     let mut skin = Skin::indexed(files, &label, originals)?;
+    if child {
+        skin.name = label.into_owned();
+    }
     skin.folder = Some(root);
-    skin.files.retain(|k, _| k == "skin.ini");
-    Ok(skin)
+    if fresh {
+        if let Some(file) = cache_file {
+            // A read-only profile must not prevent opening the original skin.
+            let _ = index.save(&file);
+        }
+    }
+    Ok(Some(skin))
 }
 
 // Inspect only the immediate children. Sprite and font directories stay in their skin.
@@ -437,15 +503,15 @@ fn is_skin(path: &Path) -> Result<bool> {
     Ok(false)
 }
 
-pub fn import(path: &Path) -> Result<(Vec<Skin>, Vec<String>)> {
+pub fn collection(path: &Path) -> Result<Option<Vec<PathBuf>>> {
     if !path.is_dir() {
-        return Ok((vec![load(path)?], vec![]));
+        return Ok(None);
     }
     let collection = path
         .file_name()
         .is_some_and(|s| s.eq_ignore_ascii_case("skins"));
     if !collection && is_skin(path)? {
-        return Ok((vec![folder(path)?], vec![]));
+        return Ok(None);
     }
     let mut children = Vec::new();
     for entry in fs::read_dir(path)? {
@@ -459,34 +525,39 @@ pub fn import(path: &Path) -> Result<(Vec<Skin>, Vec<String>)> {
         }
     }
     children.sort_by_cached_key(|p| p.to_string_lossy().to_lowercase());
-    let mut skins = Vec::new();
-    let mut skipped = Vec::new();
-    for child in children {
-        let name = child.file_name().unwrap().to_string_lossy().into_owned();
-        match is_skin(&child).and_then(|valid| {
-            if valid {
-                folder(&child).map(Some)
-            } else {
-                Ok(None)
-            }
-        }) {
-            Ok(Some(mut skin)) => {
-                skin.name = name;
-                skins.push(skin);
-            }
-            Ok(None) => (),
-            Err(_) => skipped.push(name),
-        }
-    }
-    ensure!(!skins.is_empty(), "No valid skin folders found.");
-    Ok((skins, skipped))
+    Ok(Some(children))
 }
 
-pub fn load(path: &Path) -> Result<Skin> {
+pub fn import_folders(children: &[PathBuf], cache: Option<&Path>) -> (Vec<Skin>, Vec<String>) {
+    // Work in bounded groups and collect in folder order, regardless of disk latency.
+    let mut skins = Vec::new();
+    let mut skipped = Vec::new();
+    for group in children.chunks(4) {
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = group
+                .iter()
+                .map(|path| scope.spawn(move || folder(path, cache, true)))
+                .collect();
+            for (path, job) in group.iter().zip(jobs) {
+                match job.join() {
+                    Ok(Ok(Some(skin))) => skins.push(skin),
+                    Ok(Ok(None)) => (),
+                    _ => skipped.push(
+                        path.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                    ),
+                }
+            }
+        });
+    }
+    (skins, skipped)
+}
+
+pub fn open_one(path: &Path, cache: Option<&Path>) -> Result<Skin> {
     if path.is_dir() {
-        let mut skin = folder(path)?;
-        skin.files = skin.snapshot()?;
-        return Ok(skin);
+        return folder(path, cache, false)?.context("No skin found.");
     }
     let mut files = Files::new();
     let mut total = 0;
@@ -528,6 +599,14 @@ pub fn load(path: &Path) -> Result<Skin> {
         &path.file_stem().unwrap_or_default().to_string_lossy(),
     )?;
     skin.archive = Some(path.to_owned());
+    Ok(skin)
+}
+#[cfg(test)]
+pub fn load(path: &Path) -> Result<Skin> {
+    let mut skin = open_one(path, None)?;
+    if skin.folder.is_some() {
+        skin.files = skin.snapshot()?;
+    }
     Ok(skin)
 }
 pub fn save(files: &Files, path: &Path) -> Result<()> {

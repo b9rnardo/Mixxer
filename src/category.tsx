@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { type Skin, type Plan } from "./model";
+import { SourceButton } from "./source";
 import { matches, sourceSummary } from "./categories";
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
   selected: string[];
   onToggle: () => void;
   onSelect: (next: string[], focus: string) => void;
+  pickSource?: () => void;
   onSource: (skin: Skin | null) => void;
 };
 
@@ -23,6 +25,7 @@ export function Category({
   selected,
   onToggle,
   onSelect,
+  pickSource,
   onSource,
 }: Props) {
   const checked = keys.filter((k) => selected.includes(k)).length;
@@ -54,28 +57,36 @@ export function Category({
         <small>{keys.length}</small>
         {changed && <i aria-label="edited" />}
       </button>
-      <select
-        aria-label={"source for " + name + " category"}
-        value=""
-        onChange={(e) =>
-          onSource(
-            e.target.value === "reset" ? null : skins[Number(e.target.value)],
-          )
-        }
-      >
-        <option value="" disabled>
-          {summary}
-        </option>
-        {skins.map((s) => {
-          const count = matches(keys, s).length;
-          return (
-            <option key={s.id} value={s.id} disabled={!count}>
-              {s.name} ({count}/{keys.length})
-            </option>
-          );
-        })}
-        {changed && <option value="reset">reset category</option>}
-      </select>
+      {pickSource ? (
+        <SourceButton
+          name={name + " category"}
+          summary={summary}
+          onClick={pickSource}
+        />
+      ) : (
+        <select
+          aria-label={"source for " + name + " category"}
+          value=""
+          onChange={(e) =>
+            onSource(
+              e.target.value === "reset" ? null : skins[Number(e.target.value)],
+            )
+          }
+        >
+          <option value="" disabled>
+            {summary}
+          </option>
+          {skins.map((s) => {
+            const count = matches(keys, s).length;
+            return (
+              <option key={s.id} value={s.id} disabled={!count}>
+                {s.name} ({count}/{keys.length})
+              </option>
+            );
+          })}
+          {changed && <option value="reset">reset category</option>}
+        </select>
+      )}
     </div>
   );
 }

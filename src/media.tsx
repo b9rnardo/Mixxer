@@ -3,22 +3,36 @@ import { invoke } from "@tauri-apps/api/core";
 import { Play, Square } from "lucide-react";
 import { type Plan, label } from "./model";
 
-function preview(plan: Plan, key: string, thumb = false) {
-  return invoke<ArrayBuffer>("preview", { plan, key, thumb });
+function preview(plan: Plan, key: string, thumb = false, composite = false) {
+  return invoke<ArrayBuffer>("preview", { plan, key, thumb, composite });
 }
 export function Picture({
   plan,
   item,
   thumb = false,
+  mix = false,
 }: {
   plan: Plan;
   item: string;
   thumb?: boolean;
+  mix?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [src, set] = useState(""),
     [failure, fail] = useState("");
-  const change = JSON.stringify(plan.edits[item]);
+  const composite = mix && item === "image/hitcircle";
+  const change = JSON.stringify(
+    composite
+      ? [
+          plan.edits[item],
+          plan.edits["image/hitcircleoverlay"],
+          plan.edits["digit/1"],
+          plan.recipe.combo,
+          plan.ini,
+          plan.defaults,
+        ]
+      : plan.edits[item],
+  );
   const latest = useRef(plan);
   latest.current = plan;
   const request = useRef<() => void>(() => {});
@@ -46,9 +60,10 @@ export function Picture({
       const p = latest.current;
       try {
         const data = await preview(
-          { ...p, edits: { [item]: p.edits[item] ?? {} } },
+          composite ? p : { ...p, edits: { [item]: p.edits[item] ?? {} } },
           item,
           thumb,
+          composite,
         );
         if (!closed) {
           fail("");
@@ -80,10 +95,10 @@ export function Picture({
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [plan.base, item, thumb]);
+  }, [plan.base, item, thumb, composite]);
   useEffect(() => {
     request.current();
-  }, [plan.base, item, thumb, change]);
+  }, [plan.base, item, thumb, composite, change]);
   return (
     <div
       ref={ref}
@@ -118,6 +133,7 @@ export function usePlayer(error: (e: string) => void) {
     }
     set("");
   }
+  useEffect(() => () => stop(), []);
   async function play(plan: Plan, item: string, id: string) {
     stop();
     if (active === id) return;

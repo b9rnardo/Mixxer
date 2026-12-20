@@ -32,7 +32,9 @@ import {
   number,
   describe,
 } from "./model";
-import { catalog, filterSections, matches } from "./categories";
+import { catalog, filterSections, hasItem, matches } from "./categories";
+import { SourceButton, SourcePicker, type SourceChoice } from "./source";
+import { groupKeys, mixSource, unitKeys } from "./mix";
 import { Category } from "./category";
 import { Titlebar, win } from "./window";
 import { Picture, Circles, usePlayer } from "./media";
@@ -57,7 +59,23 @@ const mediaExtensions = ["png", "jpg", "jpeg", "wav", "ogg", "mp3", "flac"];
 const filters = [{ name: "osu! skin", extensions: ["osk"] }];
 
 type Prompt = { message: string; confirm: string; action: () => void };
-type Imported = { skins: Skin[]; skipped: string[] };
+type Imported = {
+  skins: Skin[];
+  skipped: string[];
+  children?: string[] | null;
+  duplicates?: number;
+};
+const folderKey = "mixxer.folders.v1";
+function savedFolders(): Set<string> {
+  try {
+    const paths: unknown = JSON.parse(localStorage.getItem(folderKey) ?? "[]");
+    if (Array.isArray(paths))
+      return new Set(paths.filter((p) => typeof p === "string" && p));
+  } catch {
+    // An unavailable profile should never block a manual import.
+  }
+  return new Set();
+}
 function Confirm({ p, close }: { p: Prompt; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -180,6 +198,9 @@ function App() {
   const previewSession = useRef<PreviewSession>({});
   const contextMenu = useRef<Menu | null>(null);
   const [skins, setSkins] = useState<Skin[]>([]);
+  const remembered = useMemo(savedFolders, []);
+  const loading = useRef(false);
+  const [importing, progress] = useState("");
   const folders = skins.filter((s) => s.origin === "folder").length;
   const [page, go] = useState(0),
     [plans, history] = useState([initial()]),
@@ -197,6 +218,7 @@ function App() {
     [message, notify] = useState(""),
     [prompt, ask] = useState<Prompt>(),
     [drop, drag] = useState(false);
+  const [choice, pickSource] = useState<SourceChoice>();
   const [saved, record] = useState<Plan>();
   const player = usePlayer((e) => notify(e));
   const changes =
@@ -239,7 +261,7 @@ function App() {
     else action();
   }
   async function task(text: string, f: () => Promise<void>) {
-    if (busy) return;
+    if (busy || loading.current) return;
     working(text);
     notify("");
     try {
@@ -289,7 +311,8 @@ function App() {
       navigate(0);
     });
   }
-  function load(files?: string[], folder = false) {
+  async function load(files?: string[], folder = false) {
+    if (busy || importing || loading.current || choice || prompt) return;
     if (
       base &&
       files?.length &&
@@ -300,7 +323,12 @@ function App() {
       addFiles(files);
       return;
     }
-    void task("importing skins…", async () => {
+    loading.current = true;
+    progress("importing skins…");
+    notify("");
+    const failures: string[] = [];
+    let needsBase = !base;
+    try {
       const selection =
         files ??
         (folder
@@ -316,22 +344,65 @@ function App() {
             }));
       if (!selection) return;
       const paths = Array.isArray(selection) ? selection : [selection];
-      const results: Skin[] = [],
-        failures: string[] = [];
       for (const path of paths) {
         try {
-          const batch = await invoke<Imported>("import_skin", { path });
-          results.push(...batch.skins);
-          if (batch.skipped.length)
-            failures.push("skipped " + batch.skipped.join(", "));
+          let found = 0;
+          function append(batch: Imported) {
+            found += batch.skins.length + (batch.duplicates ?? 0);
+            if (batch.skipped.length)
+              failures.push("skipped " + batch.skipped.join(", "));
+            if (!batch.skins.length) return;
+            setSkins((previous) => [...previous, ...batch.skins]);
+            if (needsBase) {
+              start(batch.skins[0]);
+              needsBase = false;
+            }
+            if (
+              batch.skins.some((skin) => skin.origin === "folder") &&
+              !remembered.has(path)
+            ) {
+              remembered.add(path);
+              try {
+                localStorage.setItem(
+                  folderKey,
+                  JSON.stringify([...remembered]),
+                );
+              } catch {
+                failures.push("could not remember folder");
+              }
+            }
+          }
+          const first = await invoke<Imported>("import_skin", { path });
+          append(first);
+          if (first.children) {
+            const children = first.children;
+            for (let i = 0; i < children.length;) {
+              progress(`importing ${i}/${children.length}`);
+              // Show the first usable skin early, then amortize catalog updates.
+              const chunk = children.slice(i, i + (needsBase ? 4 : 24));
+              append(
+                await invoke<Imported>("import_folders", { paths: chunk }),
+              );
+              i += chunk.length;
+            }
+            if (!found) failures.push("no valid skin folders found");
+          }
         } catch (e) {
           failures.push(path.split(/[\\/]/).pop() + " · " + String(e));
         }
       }
-      add(results);
+    } catch (e) {
+      failures.push(String(e));
+    } finally {
+      loading.current = false;
+      progress("");
       if (failures.length) notify(failures.join(" / "));
-    });
+    }
   }
+  useEffect(() => {
+    const paths = [...remembered];
+    if (paths.length) void load(paths);
+  }, []);
   const events = useRef({ load, close: () => {} });
   events.current = {
     load,
@@ -363,6 +434,7 @@ function App() {
       if (
         busy ||
         prompt ||
+        choice ||
         !(e.ctrlKey || e.metaKey) ||
         e.target instanceof HTMLInputElement
       )
@@ -376,19 +448,20 @@ function App() {
     }
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [plans, busy, prompt]);
-  const sections = useMemo(
-    () =>
-      catalog(skins, page === 1 ? "hitsounds" : page === 2 ? "colors" : "mix")
-        .map((section) => ({
-          ...section,
-          keys: section.keys.filter(
-            (key) => !plan.defaults || !key.startsWith("digit/"),
-          ),
-        }))
-        .filter((section) => section.keys.length),
-    [skins, page, !!plan.defaults],
-  );
+  }, [plans, busy, prompt, choice]);
+  const sections = useMemo(() => {
+    return catalog(
+      skins,
+      page === 1 ? "hitsounds" : page === 2 ? "colors" : "mix",
+    )
+      .map((section) => ({
+        ...section,
+        keys: section.keys.filter(
+          (key) => !plan.defaults || !key.startsWith("digit/"),
+        ),
+      }))
+      .filter((section) => section.keys.length);
+  }, [skins, page, !!plan.defaults]);
   const groups = sections.map((s) => s.name);
   const filteredSections = filterSections(
     sections,
@@ -411,12 +484,13 @@ function App() {
   const targets = selected.length ? selected : active ? [active] : [];
   const current = edits[active] ?? {};
   const source = skins[current.source ?? plan.base];
-  const available = source?.items.includes(active);
-  const before = base?.items.includes(active)
-    ? base
-    : available
-      ? source
-      : skins.find((s) => s.items.includes(active));
+  const available = !current.removed && source && hasItem(source, active);
+  const before =
+    base && hasItem(base, active)
+      ? base
+      : available
+        ? source
+        : skins.find((s) => hasItem(s, active));
   const set = (change: Edit | null, keys = targets) =>
     update(patch(plan, keys, change));
   const original = initial(before);
@@ -432,6 +506,31 @@ function App() {
             keys.length +
             " elements. missing matches were skipped.",
     );
+  }
+  function unitChoice(key: string): SourceChoice {
+    const section = sections.find((s) => s.keys.includes(key))!;
+    const keys = unitKeys(section, key);
+    const group =
+      keys.length === section.keys.length ? section.name : undefined;
+    return {
+      name: group ?? display(key),
+      keys: group ? groupKeys(section, sections) : keys,
+      group,
+      focus: key,
+    };
+  }
+  function selectionChoice(): SourceChoice {
+    if (targets.length === 1) return unitChoice(targets[0]);
+    const section = sections.find(
+      (s) =>
+        s.keys.length === targets.length &&
+        s.keys.every((k) => targets.includes(k)),
+    );
+    return {
+      name: section?.name ?? "selection",
+      keys: section ? groupKeys(section, sections) : targets,
+      group: section?.name,
+    };
   }
   async function showSourceMenu(source: Skin, key: string) {
     try {
@@ -459,8 +558,8 @@ function App() {
   }
   function renderRow(k: string) {
     const s = skins[edits[k]?.source ?? plan.base],
-      has = s.items.includes(k);
-    const fallback = has ? s : skins.find((sk) => sk.items.includes(k))!;
+      has = !edits[k]?.removed && hasItem(s, k);
+    const fallback = has ? s : skins.find((sk) => hasItem(sk, k))!;
     return (
       <div
         key={k}
@@ -482,10 +581,17 @@ function App() {
             select(next);
           }}
         />
-        {sound(k) ? (
+        {edits[k]?.removed ? (
+          <span className="thumb">–</span>
+        ) : sound(k) ? (
           player.button(has ? plan : initial(fallback), k, k)
         ) : (
-          <Picture item={k} plan={has ? plan : initial(fallback)} thumb />
+          <Picture
+            mix={page === 0}
+            item={k}
+            plan={has ? plan : initial(fallback)}
+            thumb
+          />
         )}
         <button
           className="entry"
@@ -498,24 +604,34 @@ function App() {
           {!!edits[k] && <i />}
           {display(k)}
         </button>
-        <select
-          value={has ? s.id : ""}
-          aria-label={"source for " + display(k)}
-          onChange={(e) =>
-            e.target.value === ""
-              ? set(null, [k])
-              : set({ source: Number(e.target.value) }, [k])
-          }
-        >
-          {!base.items.includes(k) && <option value="">not in mix</option>}
-          {skins
-            .filter((sk) => sk.items.includes(k))
-            .map((sk) => (
-              <option value={sk.id} key={sk.id}>
-                {sk.name}
-              </option>
-            ))}
-        </select>
+        {page === 0 ? (
+          <SourceButton
+            name={display(k)}
+            summary={has ? s.name : "not in mix"}
+            onClick={() => pickSource(unitChoice(k))}
+          />
+        ) : (
+          <select
+            value={has ? s.id : ""}
+            aria-label={"source for " + display(k)}
+            onChange={(e) =>
+              e.target.value === ""
+                ? set(null, [k])
+                : set({ source: Number(e.target.value) }, [k])
+            }
+          >
+            {(!hasItem(base, k) || edits[k]?.removed) && (
+              <option value="">not in mix</option>
+            )}
+            {skins
+              .filter((sk) => hasItem(sk, k))
+              .map((sk) => (
+                <option value={sk.id} key={sk.id}>
+                  {sk.name}
+                </option>
+              ))}
+          </select>
+        )}
       </div>
     );
   }
@@ -537,7 +653,9 @@ function App() {
         change={(value) =>
           set(
             { [field]: value },
-            targets.filter((k) => base.items.includes(k) || edits[k]),
+            targets.filter(
+              (k) => !edits[k]?.removed && (hasItem(base, k) || edits[k]),
+            ),
           )
         }
       />
@@ -581,7 +699,7 @@ function App() {
     });
   }
   const imports = (
-    <div className="bar imports">
+    <div className="bar imports" inert={!!importing}>
       {base ? (
         <button className="box" onClick={() => addFiles()}>
           <Plus />
@@ -607,7 +725,7 @@ function App() {
     <>
       <Titlebar
         error={notify}
-        busy={!!busy}
+        busy={!!busy || !!importing}
         install={(version) =>
           ask({
             message: dirty
@@ -621,7 +739,7 @@ function App() {
           })
         }
       />
-      <div className="shell" inert={!!busy}>
+      <div className="shell" inert={!!busy || (!!importing && !base)}>
         <aside>
           <nav>
             {pages.map((p, i) => (
@@ -639,7 +757,13 @@ function App() {
           </nav>
           <div className="library">
             <div className="bar spread muted">
-              skins <span>{number(skins.length)}</span>
+              {importing ? (
+                <span role="status">{importing}</span>
+              ) : (
+                <>
+                  skins <span>{number(skins.length)}</span>
+                </>
+              )}
             </div>
             {!base ? (
               <p className="muted">no skins loaded</p>
@@ -665,21 +789,30 @@ function App() {
             )}
           </div>
           <footer>
-            {base ? (
+            {base || remembered.size ? (
               <>
-                <button className="link" onClick={newSkin}>
-                  new skin
-                </button>
+                {base && (
+                  <button
+                    className="link"
+                    disabled={!!importing}
+                    onClick={newSkin}
+                  >
+                    new skin
+                  </button>
+                )}
                 <button
                   className="link"
+                  disabled={!!importing}
                   onClick={() =>
                     confirm(
                       "Unload all skins and discard unexported changes?",
                       () =>
                         void task("clearing…", async () => {
                           await invoke("clear");
+                          remembered.clear();
                           setSkins([]);
                           start();
+                          localStorage.removeItem(folderKey);
                         }),
                       "clear session",
                     )
@@ -870,6 +1003,20 @@ function App() {
                             );
                             if (!shown && !selected.length) view(keys[0]);
                           }}
+                          pickSource={
+                            page === 0
+                              ? () => {
+                                  const full = sections.find(
+                                    (s) => s.name === name,
+                                  )!;
+                                  pickSource({
+                                    name,
+                                    group: name,
+                                    keys: groupKeys(full, sections),
+                                  });
+                                }
+                              : undefined
+                          }
                           onSource={(skin) => {
                             if (skin) applySource(skin, keys);
                             else set(null, keys);
@@ -893,12 +1040,37 @@ function App() {
                       <button
                         title="reset selection"
                         aria-label="reset selection"
-                        onClick={() => set(null)}
+                        onClick={() => {
+                          if (page !== 0) return set(null);
+                          const { keys, group } = selectionChoice();
+                          update(mixSource(plan, base, null, keys, group));
+                        }}
                       >
                         <RotateCcw />
                       </button>
                     </div>
-                    {sound(active) ? (
+                    {current.removed ? (
+                      <div className="compare">
+                        {sound(active) ? (
+                          player.button(
+                            original,
+                            active,
+                            "original/" + active,
+                            "original",
+                          )
+                        ) : (
+                          <div>
+                            <Picture
+                              mix={page === 0}
+                              item={active}
+                              plan={original}
+                            />
+                            <span>before</span>
+                          </div>
+                        )}
+                        <span className="muted">not in mix</span>
+                      </div>
+                    ) : sound(active) ? (
                       <div className="compare">
                         {player.button(
                           original,
@@ -917,7 +1089,7 @@ function App() {
                       <div className="compare">
                         {[original, available ? plan : original].map((p, i) => (
                           <div key={i}>
-                            <Picture item={active} plan={p} />
+                            <Picture mix={page === 0} item={active} plan={p} />
                             <span>{i ? "after" : "before"}</span>
                           </div>
                         ))}
@@ -931,24 +1103,34 @@ function App() {
                         </button>
                       )}
                     </div>
-                    <select
-                      className="wide"
-                      aria-label="apply source to selection"
-                      value=""
-                      onChange={(e) =>
-                        applySource(skins[Number(e.target.value)], targets)
-                      }
-                    >
-                      <option value="" disabled>
-                        use elements from…
-                      </option>
-                      {skins.map((s) => (
-                        <option value={s.id} key={s.id}>
-                          {s.name} (
-                          {targets.filter((k) => s.items.includes(k)).length})
+                    {page === 0 ? (
+                      <button
+                        className="box wide"
+                        aria-label="apply source to selection"
+                        onClick={() => pickSource(selectionChoice())}
+                      >
+                        choose source
+                      </button>
+                    ) : (
+                      <select
+                        className="wide"
+                        aria-label="apply source to selection"
+                        value=""
+                        onChange={(e) =>
+                          applySource(skins[Number(e.target.value)], targets)
+                        }
+                      >
+                        <option value="" disabled>
+                          use elements from…
                         </option>
-                      ))}
-                    </select>
+                        {skins.map((s) => (
+                          <option value={s.id} key={s.id}>
+                            {s.name} (
+                            {targets.filter((k) => hasItem(s, k)).length})
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     {page !== 0 && (
                       <fieldset disabled={!available}>
                         {page === 1 ? (
@@ -966,7 +1148,9 @@ function App() {
                               set(
                                 edit,
                                 targets.filter(
-                                  (k) => base.items.includes(k) || edits[k],
+                                  (k) =>
+                                    !edits[k]?.removed &&
+                                    (hasItem(base, k) || edits[k]),
                                 ),
                               )
                             }
@@ -1011,7 +1195,7 @@ function App() {
                 </label>
                 <button
                   className="box"
-                  disabled={!name.trim()}
+                  disabled={!!importing || !name.trim()}
                   onClick={() => exportMix(true)}
                 >
                   <FolderOpen />
@@ -1020,7 +1204,7 @@ function App() {
                 <button
                   className="solid"
                   onClick={() => exportMix()}
-                  disabled={!name.trim()}
+                  disabled={!!importing || !name.trim()}
                 >
                   <Download />
                   export .osk
@@ -1029,7 +1213,11 @@ function App() {
               {folders > 0 && (
                 <div className="bar spread originals">
                   <span>original folders · {folders}</span>
-                  <button className="box" onClick={exportOriginals}>
+                  <button
+                    className="box"
+                    disabled={!!importing}
+                    onClick={exportOriginals}
+                  >
                     <Download />
                     export all .osk
                   </button>
@@ -1104,8 +1292,14 @@ function App() {
                 .map(([key, e]) => (
                   <div className="line" key={key}>
                     <span>{display(key)}</span>
-                    <span>{skins[e.source ?? plan.base].name}</span>
-                    <span>{describe(e) || "replaced"}</span>
+                    <span>
+                      {e.removed
+                        ? "not in mix"
+                        : skins[e.source ?? plan.base].name}
+                    </span>
+                    <span>
+                      {e.removed ? "omitted" : describe(e) || "replaced"}
+                    </span>
                   </div>
                 ))}
               <p className="note">{changes} changes</p>
@@ -1118,9 +1312,9 @@ function App() {
           {base ? "drop skins or files" : "drop .osk files or folders"}
         </div>
       )}
-      {busy && (
+      {(busy || (importing && !base)) && (
         <div className="veil" role="status">
-          {busy}
+          {busy || importing}
         </div>
       )}
       {message && (
@@ -1131,6 +1325,26 @@ function App() {
             <X />
           </button>
         </div>
+      )}
+      {choice && (
+        <SourcePicker
+          choice={choice}
+          skins={skins}
+          plan={plan}
+          close={() => pickSource(undefined)}
+          choose={(skin) => {
+            player.stop();
+            const { keys, group, focus } = choice;
+            update(mixSource(plan, base, skin, keys, group));
+            const shown = skin ?? base;
+            const first =
+              focus && hasItem(shown, focus)
+                ? focus
+                : keys.find((k) => hasItem(shown, k));
+            if (first) view(first);
+            pickSource(undefined);
+          }}
+        />
       )}
       {prompt && <Confirm p={prompt} close={() => ask(undefined)} />}
     </>
