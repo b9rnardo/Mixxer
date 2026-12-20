@@ -4,6 +4,14 @@ Mixxer is a desktop editor for osu!standard skins. Keep the hitcircles you like,
 
 Mixxer works offline and saves your changes to a new skin.
 
+## Download and update
+
+[Windows x64 installer (.exe)](https://github.com/b9rnardo/Mixxer/releases/latest/download/Mixxer-Windows-x64-setup.exe) · [macOS Apple silicon (.app.tar.gz)](https://github.com/b9rnardo/Mixxer/releases/latest/download/Mixxer-macOS-arm64.app.tar.gz) · [All releases](https://github.com/b9rnardo/Mixxer/releases)
+
+On Windows, run the installer. On Mac, unpack the archive and move Mixxer to Applications. The updater verifies signatures from Mixxer. These builds do not have Windows Authenticode signing or Apple notarization.
+
+Each time you open Mixxer, it checks GitHub Releases in the background. When a newer build is available for your platform, **update to** appears in the title bar with the version number. Export any work you want to keep before confirming **update and restart**. You can cancel and keep editing. If you’re offline, Mixxer skips the check until the next launch.
+
 ## Make your first mix
 
 1. Drop a couple of `.osk` files or skin folders into Mixxer. The first skin becomes your base. If you don’t have any handy, click **try two demo skins**.
@@ -142,9 +150,25 @@ npm test
 | Platform | Command | Output |
 | --- | --- | --- |
 | macOS | `npm run tauri build -- --bundles app` | `src-tauri/target/release/bundle/macos/Mixxer.app` |
-| Windows | `npm run tauri build -- --no-bundle` | `src-tauri/target/release/mixxer.exe` |
+| Windows | `npm run tauri build -- --bundles nsis` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
 
-These commands produce local builds. The project includes no signing credentials or distribution installer.
+### Publish a signed update
+
+Increment the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` together. Push to `main` and wait for [Windows installer](https://github.com/b9rnardo/Mixxer/actions/workflows/windows.yml) to finish. From the same commit on an Apple silicon Mac, use the original Tauri updater key and the Windows run ID. Keep the private key outside the repository and back it up securely.
+
+```sh
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/mixxer.key"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+npm run tauri build -- --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"},"createUpdaterArtifacts":true}}'
+version=$(node -p "require('./package.json').version")
+gh run download "$RUN_ID" -n Mixxer-Windows-x64 -D "src-tauri/target/windows-$version"
+python3 scripts/prepare_release.py "src-tauri/target/windows-$version/Mixxer_${version}_x64-setup.exe"
+assets=src-tauri/target/release-assets
+gh release create "v$version" --target "$(git rev-parse HEAD)" --draft --title "Mixxer $version" \
+  "$assets/Mixxer-Windows-x64-setup.exe" "$assets/Mixxer-macOS-arm64.app.tar.gz" "$assets/latest.json"
+```
+
+Check both packages and publish the draft as the latest stable release. Only published releases with a newer version and a compatible entry in `latest.json` trigger the update button. Ordinary commits, drafts and development builds do not trigger an update.
 
 ## File support and technical notes
 

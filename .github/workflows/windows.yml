@@ -13,19 +13,28 @@ permissions:
   contents: read
 jobs:
   installer:
-    runs-on: windows-latest
+    # Use VS 2022 headers compatible with libclang for SoundTouch bindgen.
+    runs-on: windows-2022
     timeout-minutes: 40
     env:
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
       - run: rustup update stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target/release/deps
+            src-tauri/target/release/build
+            src-tauri/target/release/.fingerprint
+          key: windows-2022-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: npm ci
       - run: python scripts/preview_map.py
       - run: npm run tauri build -- --bundles nsis
@@ -34,3 +43,23 @@ jobs:
           name: Mixxer-Windows-x64
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      - name: Install and launch Mixxer
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          $dir = Join-Path $env:RUNNER_TEMP "Mixxer"
+          $result = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$dir" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer exited with $($result.ExitCode)" }
+          $app = Start-Process -FilePath "$dir\mixxer.exe" -PassThru
+          try {
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Mixxer exited at startup" }
+              if ($app.MainWindowTitle -eq 'Mixxer') { break }
+            }
+            if ($app.MainWindowTitle -ne 'Mixxer') { throw "Mixxer window missing" }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
