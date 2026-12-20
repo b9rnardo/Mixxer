@@ -1,5 +1,13 @@
 import { useMemo, useEffect, useRef, useState } from "react";
-import { Check, Search, X, RotateCcw, ChevronDown } from "lucide-react";
+import {
+  Check,
+  Search,
+  X,
+  RotateCcw,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { category, hasItem, sourceId } from "./categories";
 import { label, initial, sound, type Plan, type Skin } from "./model";
 import { SongSelect } from "./song-select";
@@ -54,6 +62,8 @@ export function numberKeys(skin: Skin, group: string) {
   });
 }
 
+const pageSize = 15;
+
 function Details({
   skin,
   choice,
@@ -66,6 +76,7 @@ function Details({
   const plan = useMemo(() => initial(skin), [skin]);
   const group =
     choice.group ?? skin.groups?.[choice.keys[0]] ?? category(choice.keys[0]);
+  const [page, setPage] = useState(0);
   const [parts, showParts] = useState(false);
   const song = group === "song select" && choice.keys.length > 1;
   const toggle = song && (
@@ -89,43 +100,75 @@ function Details({
     "leaderboard numbers",
   ].includes(group);
   const keys = choice.keys.filter((k) => hasItem(skin, k));
-  const digits = numbers ? numberKeys(skin, group) : [];
-  const other = keys.filter((k) => !digits.includes(k));
-  return (
-    <>
+  if (!keys.length && !numbers)
+    return <p className="muted">no matching elements</p>;
+  if (keys.some(sound))
+    return (
       <div className="source-details">
-        {numbers && (
-          <div className="digit-grid">
-            {digits.map((key, i) => (
-              <div key={i}>
-                {key ? (
-                  <Picture skin={skin} plan={plan} item={key} />
-                ) : (
-                  <div className="picture">–</div>
-                )}
-                <small>{i}</small>
-              </div>
-            ))}
-          </div>
-        )}
-        {!numbers && !other.length && (
-          <p className="muted">no matching elements</p>
-        )}
         <div className="source-grid">
-          {other.map((key) => (
+          {keys.map((key) => (
             <div key={key}>
-              {sound(key) ? (
-                player.button(plan, key, skin.id + key, label(key))
-              ) : (
-                <>
-                  <Picture skin={skin} plan={plan} item={key} />
-                  <small>{label(key)}</small>
-                </>
-              )}
+              {player.button(plan, key, skin.id + key, label(key))}
             </div>
           ))}
         </div>
       </div>
+    );
+
+  const digits = numbers ? numberKeys(skin, group) : [];
+  const images = [
+    ...digits.map((key, i) => ({ key, caption: i })),
+    ...keys
+      .filter((key) => !digits.includes(key))
+      .map((key) => ({ key, caption: label(key) })),
+  ];
+  const start = page * pageSize;
+  const visible = images.slice(start, start + pageSize);
+  const pages = Math.ceil(images.length / pageSize);
+  // Keep digits in two rows of five and fit other sets in up to three rows.
+  const columns = numbers
+    ? 5
+    : Math.min(visible.length, Math.ceil(Math.sqrt(visible.length * 1.5)));
+  return (
+    <>
+      <div
+        className={
+          numbers ? "source-grid images digit-grid" : "source-grid images"
+        }
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
+        {visible.map(({ key, caption }) => (
+          <div key={key ?? caption}>
+            {key ? (
+              <Picture skin={skin} plan={plan} item={key} />
+            ) : (
+              <div className="picture">–</div>
+            )}
+            <small>{caption}</small>
+          </div>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="bar source-pages">
+          <button
+            aria-label="previous images"
+            disabled={!page}
+            onClick={() => setPage(page - 1)}
+          >
+            <ChevronLeft />
+          </button>
+          <small>
+            {page + 1} / {pages}
+          </small>
+          <button
+            aria-label="next images"
+            disabled={page + 1 === pages}
+            onClick={() => setPage(page + 1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
       {toggle}
     </>
   );

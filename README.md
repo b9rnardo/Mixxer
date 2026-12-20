@@ -51,7 +51,7 @@ expand **song select** to swap the carousel, selection buttons, back button, mod
 
 open **hud** for **score**, **combo** and **leaderboard numbers**. under **other modes**, expand **mania**, **taiko** or **catch** to edit that mode on its own. shared images appear once. the categories follow [rockroller’s list of skinnable files][asset-list] with separate groups for common edits such as approach circles and slider circles.
 
-the element picker opens in **full view**. compare skins and click **use skin** to apply one, or switch to **compact view** for one-click selection. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. **all images** shows the individual files. the sample loops animated back buttons and approximates missing graphics.
+the element picker opens in **full view**. compare skins and click **use skin** to apply one, or switch to **compact view** for one-click selection. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. the leaderboard uses your small silver ss badge for perfect hidden scores. if it’s missing, the preview uses the [default badge from the osu! wiki](https://github.com/ppy/osu-wiki/blob/master/wiki/Skinning/Interface/img/ranking-XH-small.png) offline and leaves it out of the export. **all images** shows the individual files. the sample loops animated back buttons and approximates missing graphics.
 
 choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. each animation appears as one looping element in the list and source picker. changing its source replaces the entire sequence, including both resolutions and any static fallback. use **reset source** to return to the base, or undo to restore your previous mix.
 
@@ -230,7 +230,7 @@ mixxer’s approach to swapping files and categories was inspired by [osuskinmix
 
 the digit editor and settings panel take cues from the [osu! hitcircle generator](https://corne2plum3.github.io/osu-hitcircle-generator.github.io/) and [osuck’s skin.ini editor](https://skins.osuck.net/tools/skin.ini). the tools in **extras** draw on [optimized-hd2sd](https://github.com/breadles5/optimized-hd2sd) and [pingo](https://css-ig.net/pingo).
 
-mixxer’s editor, violet hour and sea glass are original. the default score, hitsounds and optional osu! default demo come from the supplied osu!legacy skin, originally from [osu! resources](https://github.com/ppy/osu-resources). ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
+mixxer’s editor, violet hour and sea glass are original. the default score, hitsounds and optional osu! default demo come from the supplied osu!legacy skin, originally from [osu! resources](https://github.com/ppy/osu-resources). the [silver ss badge](public/licenses/osu-wiki.txt) is credited to the osu! wiki contributors under [cc by-nc 4.0](https://creativecommons.org/licenses/by-nc/4.0/). ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
 
 ### skinning references
 

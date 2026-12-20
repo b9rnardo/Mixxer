@@ -2,6 +2,7 @@
 import { it, expect, vi } from "vitest";
 import { act } from "react";
 import maps from "./preview-maps.json";
+import silverSS from "./assets/ranking-xh-small.png";
 const requests = vi.hoisted(() => vi.fn());
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -470,6 +471,13 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(
     get('[aria-label="song select preview"]').getAttribute("viewBox"),
   ).toBe("0 0 1280 720");
+  const board = get('[aria-label="song select preview"]');
+  const grades = Array.from(board.querySelectorAll("image")).filter(
+    (image) => image.getAttribute("href") === silverSS,
+  );
+  expect(grades).toHaveLength(8);
+  expect(grades[0].getAttribute("width")).toBe(String((34 * 720) / 768));
+  expect(grades[0].getAttribute("height")).toBe(String((41 * 720) / 768));
   expect(get('[aria-label="gameplay preview"]')).toBeNull();
   await click(".song-toggle");
   expect(get('[aria-label="gameplay preview"]')).toBeTruthy();

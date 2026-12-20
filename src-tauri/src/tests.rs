@@ -1479,6 +1479,41 @@ fn song_select_uses_mixed_hd_and_omits_missing_controls() -> Result<()> {
 }
 
 #[test]
+fn song_select_reads_the_mixed_silver_ss_without_exporting_default_art() -> Result<()> {
+    let sd = pixels::encode(&image::RgbaImage::new(1, 1), false)?;
+    let hd = pixels::encode(&image::RgbaImage::new(68, 82), false)?;
+    let base = Skin::new(
+        Files::from([
+            ("ranking-xh-small.png".into(), sd.clone().into()),
+            ("ranking-sh-small.png".into(), b"unrelated".to_vec().into()),
+        ]),
+        "base",
+    )?;
+    let donor = Skin::new(
+        Files::from([("ranking-xh-small@2x.png".into(), hd.clone().into())]),
+        "donor",
+    )?;
+    let lib = [Arc::new(base), Arc::new(donor)];
+    let mut mix = plan("original");
+    let key = "ranking-xh-small";
+    assert_eq!(mix.song_select(&lib)?.sprites[key].url, uri(&sd));
+    mix.edits.insert(
+        format!("image/{key}"),
+        Edit {
+            source: Some(1),
+            ..Default::default()
+        },
+    );
+    let scene = mix.song_select(&lib)?;
+    assert_eq!(scene.sprites[key].url, uri(&hd));
+    assert_eq!(serde_json::to_value(&scene.sprites[key])?["width"], 34.);
+    mix.edits.get_mut("image/ranking-xh-small").unwrap().removed = true;
+    assert!(!mix.song_select(&lib)?.sprites.contains_key(key));
+    assert!(!mix.output(&lib, "mix")?.keys().any(|p| p.starts_with(key)));
+    Ok(())
+}
+
+#[test]
 fn exporting_hitsounds_removes_every_missing_variant_only_in_the_mix() -> Result<()> {
     let wav = audio::wav(&[0.1; 128], 44100, 1)?;
     let base = Skin::new(

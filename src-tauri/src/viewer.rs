@@ -35,8 +35,7 @@ const SONG_LAYERS: &[&str] = &[
     "star",
     "mode-osu-small",
     "mode-osu",
-    "ranking-s-small",
-    "ranking-sh-small",
+    "ranking-xh-small",
 ];
 
 // Some full-width HUDs bake a flat dark panel behind the score. Only

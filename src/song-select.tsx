@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Plan } from "./model";
 import type { Scene, Sprite } from "./gameplay";
+import silverSS from "./assets/ranking-xh-small.png";
 
 // Coordinates measured on the 1280 x 720 stable song-select reference.
 // SD skin textures use osu!'s 768-high space. The backend has already halved HD dimensions.
@@ -237,7 +238,12 @@ function StableMenu({ sprites: s, config }: Scene) {
   const old = panel && Number(config.Version ?? 1) < 2.2;
   const top = s["songselect-top"],
     bottom = s["songselect-bottom"];
-  const badge = s["ranking-sh-small"] ?? s["ranking-s-small"];
+  // All sample scores have 100% accuracy with Hidden and Flashlight.
+  const badge = s["ranking-xh-small"] ?? {
+    url: silverSS,
+    width: 34,
+    height: 41,
+  };
   return (
     <svg
       role="img"
@@ -296,20 +302,7 @@ function StableMenu({ sprites: s, config }: Scene) {
           >
             {p[0]}
           </text>
-          {badge ? (
-            <Art sprite={badge} x={64} y={22} center />
-          ) : (
-            <text
-              x="49"
-              y="37"
-              fill="#ddd"
-              fontSize="44"
-              fontWeight="900"
-              fontStyle="italic"
-            >
-              S
-            </text>
-          )}
+          <Art sprite={badge} x={64} y={22} center />
           <text x="85" y="18" fontSize="20">
             {p}
           </text>

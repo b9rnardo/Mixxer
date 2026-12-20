@@ -15,6 +15,8 @@
   --border: #bbb;
   --tint: #f2f2f4;
   --accent: #7157d5;
+  --titlebar-height: 49px;
+  --workspace-height: calc(100vh - var(--titlebar-height));
   --gap: clamp(21px, 3vw, 48px);
 }
 :root[data-theme="dark"] {
@@ -100,7 +102,7 @@ header {
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--line);
-  height: 49px;
+  height: var(--titlebar-height);
 }
 .drag {
   flex: 1;
@@ -153,7 +155,7 @@ header button[title*="restore"] svg {
   color: inherit;
 }
 .shell {
-  height: calc(100vh - 49px);
+  height: var(--workspace-height);
   display: grid;
   grid-template-columns: clamp(175px, 19vw, 262px) minmax(0, 1fr);
 }
@@ -600,7 +602,7 @@ input.hue::-webkit-slider-thumb {
 .veil,
 dialog::backdrop {
   position: fixed;
-  inset: 49px 0 0;
+  inset: var(--titlebar-height, 49px) 0 0;
   display: grid;
   place-items: center;
   z-index: 4;
@@ -807,7 +809,7 @@ dialog .bar {
   text-align: center;
   overflow-wrap: anywhere;
 }
-.digit-grid {
+.digit-stage .digit-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
@@ -817,7 +819,7 @@ dialog .bar {
 .digit-grid > span {
   place-self: center;
 }
-.digit-grid img {
+.digit-grid > img {
   display: block;
   width: 100%;
   height: clamp(54px, 9vh, 106px);
@@ -1175,11 +1177,13 @@ footer {
   color: var(--muted);
 }
 .sources[open] {
+  inset: var(--titlebar-height) 0 0;
+  margin: auto;
   display: flex;
   flex-direction: column;
   gap: 15px;
   width: min(490px, 82vw);
-  max-height: 76vh;
+  max-height: calc(var(--workspace-height) * 0.76);
   font-size: 13px;
 }
 .sources .bar {
@@ -1239,9 +1243,6 @@ footer {
 .sources .link {
   align-self: center;
 }
-.sources .source-grid {
-  border: 0;
-}
 .song-stage text[font-weight="bold"] {
   font-weight: 700;
 }
@@ -1264,8 +1265,8 @@ footer {
 }
 .sources.wide[open] {
   width: min(95vw, 1640px);
-  height: 90vh;
-  max-height: 90vh;
+  height: calc(var(--workspace-height) * 0.9);
+  max-height: none;
 }
 .source-body {
   min-height: 0;
@@ -1301,27 +1302,40 @@ footer {
   min-height: 0;
   overflow: auto;
 }
-.digit-grid,
 .source-grid {
   display: grid;
   gap: 12px;
   text-align: center;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-.source-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
   overflow-wrap: anywhere;
 }
-.digit-grid + .source-grid:not(:empty) {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+.source-grid.images {
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+  container-type: size;
+}
+.source-grid.images > div {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.source-grid small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .source-grid .picture {
-  width: 100%;
-  aspect-ratio: 1.4;
-  padding: 6%;
-  margin-inline: auto;
+  aspect-ratio: auto;
+  margin: 0;
+  padding: min(5%, 3cqh);
+}
+.source-pages {
+  align-self: center;
+}
+.source-pages button {
+  width: 28px;
+  height: 28px;
 }
 .song-stage {
   display: grid;

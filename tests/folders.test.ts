@@ -41,6 +41,10 @@ it("loads one collection, reveals the selected source, and exports original fold
           name,
           items: [
             "image/cursor",
+            ...Array.from(
+              { length: id ? 1 : 16 },
+              (_, i) => "image/menu-part-" + i,
+            ),
             "image/hit0-0",
             "image/hit0-1",
             ...(id ? [] : ["image/hit0", "image/hit0-2", "image/hit0-10"]),
@@ -81,6 +85,15 @@ it("loads one collection, reveals the selected source, and exports original fold
   await click(".start .solid");
   expect(get(".source-option small")).toBeNull();
   await click(".source-option button");
+  await click('[aria-label="source for interface category"]');
+  expect(document.querySelectorAll(".source-grid .picture")).toHaveLength(15);
+  await click('[aria-label="next images"]');
+  expect(document.querySelectorAll(".source-grid .picture")).toHaveLength(1);
+  expect(get(".source-grid small").textContent).toBe("menu-part-15");
+  await click(".source-option:nth-child(2) button");
+  expect(get(".source-pages")).toBeNull();
+  expect(get(".source-grid small").textContent).toBe("menu-part-0");
+  await click('.sources [aria-label="close"]');
   await click('[aria-label="gameplay"] .disclosure');
   await click('[aria-label="hit results"] .disclosure');
   const results = '[aria-label="hit results"] ';
