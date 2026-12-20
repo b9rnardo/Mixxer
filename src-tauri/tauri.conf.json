@@ -1,0 +1,57 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Mixxer",
+  "identifier": "app.mixxer.desktop",
+  "version": "0.1.1",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAzMjlGQTEyQURBMDFEM0EKUldRNkhhQ3RFdm9wQS9sSXpmb3UyVHFqWmMrWTNUSFBKME1zSEd1VU1BZm9tZzBCMmQrMzZheEYK",
+      "requireSignedVersion": true,
+      "endpoints": ["https://github.com/b9rnardo/Mixxer/releases/latest/download/latest.json"]
+    }
+  },
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Mixxer",
+        "width": 1190,
+        "height": 780,
+        "minWidth": 900,
+        "minHeight": 610,
+        "decorations": false,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'",
+      "capabilities": [
+        {
+          "identifier": "editor",
+          "windows": ["main"],
+          "permissions": [
+            "core:default",
+            "dialog:allow-open",
+            "dialog:allow-save",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-start-dragging",
+            "core:window:allow-close",
+            "core:window:allow-destroy",
+            "core:window:allow-is-maximized"
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

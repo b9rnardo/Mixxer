@@ -1,0 +1,16 @@
+/node_modules/
+/dist/
+/src-tauri/target/
+/src-tauri/gen/
+*.osk
+*.zip
+*.log
+.env*
+.DS_Store
+/skins/
+/coverage/
+*.osz
+/src-tauri/maps/
+*.key
+*.pem
+*.pfx

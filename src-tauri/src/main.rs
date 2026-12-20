@@ -1,0 +1,443 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod audio;
+mod chart;
+mod circles;
+mod cleanup;
+mod config;
+mod defaults;
+mod demo;
+mod optimize;
+mod pixels;
+mod recolor;
+mod skin;
+#[cfg(test)]
+mod tests;
+mod updates;
+mod viewer;
+use anyhow::{ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Deserialize;
+use skin::{Files, Skin, Summary};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use tauri::State;
+
+#[derive(Default)]
+struct Library(Mutex<Vec<Arc<Skin>>>);
+type Reply<T> = Result<T, String>;
+fn error(e: anyhow::Error) -> String {
+    format!("{e:#}")
+}
+fn uri(bytes: &[u8]) -> String {
+    format!("data:image/png;base64,{}", STANDARD.encode(bytes))
+}
+#[derive(Deserialize, Clone, Default)]
+#[serde(default)]
+struct Edit {
+    source: Option<usize>,
+    pitch: Option<i32>,
+    speed: Option<u32>,
+    target: Option<String>,
+    saturation: Option<i32>,
+    light: Option<i32>,
+}
+impl Edit {
+    fn audio(&self) -> bool {
+        self.pitch.unwrap_or(0) != 0 || self.speed.unwrap_or(100) != 100
+    }
+}
+#[derive(Deserialize, Clone)]
+struct Plan {
+    base: usize,
+    edits: BTreeMap<String, Edit>,
+    recipe: circles::Recipe,
+    defaults: Option<defaults::Settings>,
+    #[serde(default)]
+    excluded: Vec<String>,
+    #[serde(default)]
+    ini: config::Fields,
+    #[serde(default)]
+    extras: optimize::Options,
+}
+impl Plan {
+    fn base<'a>(&self, lib: &'a [Arc<Skin>]) -> Result<&'a Skin> {
+        Ok(lib.get(self.base).context("Choose a base skin.")?)
+    }
+    fn item(&self, lib: &[Arc<Skin>], key: &str) -> Result<Files> {
+        let base = self.base(lib)?;
+        let e = self.edits.get(key).cloned().unwrap_or_default();
+        let source = lib
+            .get(e.source.unwrap_or(self.base))
+            .context("Unknown source.")?;
+        let paths = source
+            .items
+            .get(key)
+            .context("Element missing from source.")?;
+        let target = e.target.as_deref().map(pixels::rgb).transpose()?;
+        let reference = if target.is_some() && !key.starts_with("sound/") {
+            source.main_color(key)?
+        } else {
+            None
+        };
+        let adjustment = recolor::Adjustment::new(
+            reference,
+            target,
+            e.saturation.unwrap_or(0),
+            e.light.unwrap_or(0),
+        );
+        let mut result = Files::new();
+        for p in paths {
+            let mut name = if key.starts_with("digit/") {
+                format!("{}{}", base.prefix, &p[source.prefix.len()..])
+            } else {
+                p.clone()
+            };
+            let mut data = source.files[p].clone();
+            if key.starts_with("sound/") {
+                if e.audio() {
+                    let Some(clip) =
+                        audio::render_clip(&data, e.pitch.unwrap_or(0), e.speed.unwrap_or(100))?
+                    else {
+                        continue;
+                    };
+                    data = clip.into();
+                    name = format!("{}.wav", name.rsplit_once('.').unwrap().0);
+                    result.insert(name, data);
+                    break;
+                }
+            } else if adjustment.active() {
+                let mut img = pixels::read(&data)?;
+                adjustment.apply(&mut img);
+                data = pixels::encode(&img, !name.ends_with(".png"))?.into()
+            }
+            result.insert(name, data);
+        }
+        Ok(result)
+    }
+    fn digit_prefix(&self, base: &Skin) -> String {
+        if self.defaults.is_some() {
+            let config = skin::ini(&base.files);
+            if ["ScorePrefix", "ComboPrefix"].iter().any(|key| {
+                skin::value(&config, key)
+                    .unwrap_or_else(|| "score".into())
+                    .replace('\\', "/")
+                    .to_lowercase()
+                    == base.prefix
+            }) {
+                let mut n = 1;
+                loop {
+                    let prefix = format!("mixxer/digits{n}");
+                    if !base.files.keys().any(|k| k.starts_with(&prefix)) {
+                        return prefix;
+                    }
+                    n += 1;
+                }
+            }
+        }
+        base.prefix.clone()
+    }
+    fn assemble(&self, lib: &[Arc<Skin>], preview: bool) -> Result<Files> {
+        let base = self.base(lib)?;
+        let mut files = base.files.clone();
+        for key in self.edits.keys() {
+            if self.defaults.is_some() && key.starts_with("digit/") {
+                continue;
+            }
+            if preview
+                && !(key.starts_with("digit/")
+                    || key.starts_with("image/hitcircle")
+                    || key.starts_with("image/sliderstartcircle")
+                    || key.starts_with("image/sliderendcircle"))
+            {
+                continue;
+            }
+            let replacement = self
+                .item(lib, key)
+                .with_context(|| format!("Cannot process {key}"))?;
+            if replacement.is_empty() && self.edits[key].source.is_some_and(|id| id != self.base) {
+                continue;
+            }
+            if let Some(paths) = base.items.get(key) {
+                for p in paths {
+                    files.remove(p);
+                }
+            }
+            files.extend(replacement);
+        }
+        if !self.excluded.is_empty() {
+            let allowed = cleanup::candidates(&base.files)
+                .into_iter()
+                .map(|e| e.path)
+                .collect::<std::collections::BTreeSet<_>>();
+            for path in &self.excluded {
+                ensure!(allowed.contains(path), "This file is protected: {path}");
+                files.remove(path);
+            }
+        }
+        config::apply(&mut files, &self.ini)?;
+        let prefix = self.digit_prefix(base);
+        if let Some(settings) = &self.defaults {
+            defaults::generate(&mut files, &prefix, settings)?;
+        }
+        circles::convert(&mut files, &prefix, &self.recipe)?;
+        Ok(files)
+    }
+    fn output(&self, lib: &[Arc<Skin>], name: &str) -> Result<Files> {
+        Ok(self.prepare(lib, name)?.0)
+    }
+    fn prepare(&self, lib: &[Arc<Skin>], name: &str) -> Result<(Files, optimize::Report)> {
+        ensure!(
+            !name.trim().is_empty() && !name.contains(['\n', '\r', '\0']),
+            "Enter a skin name."
+        );
+        let mut files = self.assemble(lib, false)?;
+        let config = skin::update(
+            &skin::ini(&files),
+            "[General]",
+            &[("Name", name.trim().to_owned())],
+        );
+        files.insert("skin.ini".into(), config.into_bytes().into());
+        let report = self.extras.apply(&mut files, &self.excluded)?;
+        Ok((files, report))
+    }
+    fn export(&self, lib: &[Arc<Skin>], name: &str, path: &Path) -> Result<usize> {
+        let files = self.output(lib, name)?;
+        skin::save(&files, path)?;
+        Ok(files.len())
+    }
+}
+fn store_skin(lib: &Library, skin: Skin) -> Summary {
+    let mut list = lib.0.lock().unwrap();
+    let info = skin.summary(list.len());
+    list.push(Arc::new(skin));
+    info
+}
+async fn work<T: Send + 'static>(job: impl FnOnce() -> Result<T> + Send + 'static) -> Reply<T> {
+    tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|_| "Processing failed.".to_string())?
+        .map_err(error)
+}
+#[tauri::command]
+fn new_skin(lib: State<'_, Library>) -> Reply<Summary> {
+    Ok(store_skin(&lib, Skin::blank().map_err(error)?))
+}
+#[tauri::command]
+async fn import_elements(lib: State<'_, Library>, paths: Vec<String>) -> Reply<Summary> {
+    let skin = work(move || skin::load_elements(&paths)).await?;
+    Ok(store_skin(&lib, skin))
+}
+#[tauri::command]
+async fn import_skin(lib: State<'_, Library>, path: String) -> Reply<Summary> {
+    let skin = work(move || skin::load(Path::new(&path))).await?;
+    Ok(store_skin(&lib, skin))
+}
+#[tauri::command]
+async fn demos(lib: State<'_, Library>) -> Reply<Vec<Summary>> {
+    let pair = work(|| Ok([demo::generate(false)?, demo::generate(true)?])).await?;
+    Ok(pair.into_iter().map(|s| store_skin(&lib, s)).collect())
+}
+#[tauri::command]
+fn clear(lib: State<Library>) {
+    lib.0.lock().unwrap().clear()
+}
+#[tauri::command]
+async fn main_color(lib: State<'_, Library>, source: usize, key: String) -> Reply<Option<String>> {
+    let skin = lib
+        .0
+        .lock()
+        .unwrap()
+        .get(source)
+        .cloned()
+        .ok_or("Unknown source.")?;
+    work(move || {
+        ensure!(!key.starts_with("sound/"), "Choose an image.");
+        Ok(skin
+            .main_color(&key)?
+            .map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")))
+    })
+    .await
+}
+#[tauri::command]
+async fn preview(
+    lib: State<'_, Library>,
+    plan: Plan,
+    key: String,
+    thumb: bool,
+) -> Reply<tauri::ipc::Response> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || {
+        let item = plan.item(&lib, &key)?;
+        let audio = key.starts_with("sound/");
+        let data = if audio {
+            item.values().next()
+        } else {
+            item.iter()
+                .find(|(p, _)| p.contains("@2x."))
+                .map(|(_, v)| v)
+                .or_else(|| item.values().next())
+        }
+        .context("Missing element.")?;
+        let bytes = if audio {
+            if plan.edits.get(&key).is_some_and(Edit::audio) {
+                data.as_ref().clone()
+            } else {
+                audio::render(data, 0, 100)?
+            }
+        } else {
+            let mut img = pixels::read(data)?;
+            let limit = if thumb { 96 } else { 1200 };
+            if img.width().max(img.height()) > limit {
+                img = image::DynamicImage::ImageRgba8(img)
+                    .thumbnail(limit, limit)
+                    .into_rgba8()
+            }
+            pixels::encode(&img, false)?
+        };
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+}
+#[tauri::command]
+async fn proof(lib: State<'_, Library>, plan: Plan) -> Reply<circles::Proof> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || {
+        circles::proof(
+            &plan.assemble(&lib, true)?,
+            &plan.digit_prefix(plan.base(&lib)?),
+            &plan.recipe,
+        )
+    })
+    .await
+}
+#[tauri::command]
+async fn export_skin(
+    lib: State<'_, Library>,
+    plan: Plan,
+    path: String,
+    name: String,
+) -> Reply<usize> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || plan.export(&lib, &name, Path::new(&path))).await
+}
+#[tauri::command]
+async fn list_fonts() -> Reply<Vec<defaults::Font>> {
+    work(|| Ok(defaults::fonts())).await
+}
+#[tauri::command]
+async fn load_font(path: String) -> Reply<Vec<defaults::Font>> {
+    work(move || defaults::add_font(Path::new(&path))).await
+}
+#[tauri::command]
+async fn extras(lib: State<'_, Library>, base: usize) -> Reply<Vec<cleanup::Extra>> {
+    let skin = lib
+        .0
+        .lock()
+        .unwrap()
+        .get(base)
+        .cloned()
+        .ok_or("Choose a skin.")?;
+    work(move || Ok(cleanup::candidates(&skin.files))).await
+}
+#[tauri::command]
+async fn export_folder(
+    lib: State<'_, Library>,
+    plan: Plan,
+    path: String,
+    name: String,
+) -> Reply<usize> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || {
+        let files = plan.output(&lib, &name)?;
+        cleanup::save_folder(&files, Path::new(&path))?;
+        Ok(files.len())
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+struct Sample {
+    digits: Vec<Option<String>>,
+    circles: Vec<String>,
+    overlap: i32,
+    prefix: String,
+}
+#[tauri::command]
+async fn digit_sample(lib: State<'_, Library>, mut plan: Plan) -> Reply<Sample> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || {
+        let base = plan.base(&lib)?;
+        let prefix = plan.digit_prefix(base);
+        plan.recipe.mode = "original".into();
+
+        let files = plan.assemble(&lib, true)?;
+        let digits = (0..10)
+            .map(|i| {
+                files
+                    .get(&format!("{prefix}-{i}@2x.png"))
+                    .or_else(|| files.get(&format!("{prefix}-{i}.png")))
+                    .map(|d| uri(d))
+            })
+            .collect();
+        let proof = circles::proof(&files, &prefix, &plan.recipe)?;
+        Ok(Sample {
+            digits,
+            circles: proof.circles,
+            overlap: proof.overlap,
+            prefix,
+        })
+    })
+    .await
+}
+#[tauri::command]
+async fn measure(lib: State<'_, Library>, plan: Plan, name: String) -> Reply<optimize::Report> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || Ok(plan.prepare(&lib, &name)?.1)).await
+}
+#[tauri::command]
+async fn scene(lib: State<'_, Library>, mut plan: Plan) -> Reply<viewer::Scene> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || {
+        plan.edits.retain(|key, _| !key.starts_with("sound/"));
+        let files = plan.assemble(&lib, false)?;
+        viewer::scene(&files, &plan.digit_prefix(plan.base(&lib)?))
+    })
+    .await
+}
+#[tauri::command]
+async fn beatmap(id: u32) -> Reply<chart::Chart> {
+    work(move || chart::read(id)).await
+}
+fn main() {
+    tauri::Builder::default()
+        .manage(Library::default())
+        .manage(updates::Pending::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            updates::check_update,
+            updates::install_update,
+            new_skin,
+            import_elements,
+            import_skin,
+            demos,
+            clear,
+            main_color,
+            preview,
+            proof,
+            export_skin,
+            list_fonts,
+            load_font,
+            extras,
+            export_folder,
+            scene,
+            beatmap,
+            measure,
+            digit_sample
+        ])
+        .run(tauri::generate_context!())
+        .expect("Unable to start Mixxer");
+}
