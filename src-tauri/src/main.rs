@@ -195,7 +195,7 @@ impl Plan {
         let allowed = if self.excluded.is_empty() {
             Default::default()
         } else {
-            cleanup::candidates(&files)
+            cleanup::candidates(&files, &self.ini)
                 .into_iter()
                 .map(|e| e.path)
                 .collect::<std::collections::BTreeSet<_>>()
@@ -504,7 +504,11 @@ async fn load_font(path: String) -> Reply<Vec<defaults::Font>> {
     work(move || defaults::add_font(Path::new(&path))).await
 }
 #[tauri::command]
-async fn extras(lib: State<'_, Library>, base: usize) -> Reply<Vec<cleanup::Extra>> {
+async fn extras(
+    lib: State<'_, Library>,
+    base: usize,
+    ini: config::Fields,
+) -> Reply<Vec<cleanup::Extra>> {
     let skin = lib
         .0
         .lock()
@@ -512,7 +516,7 @@ async fn extras(lib: State<'_, Library>, base: usize) -> Reply<Vec<cleanup::Extr
         .get(base)
         .cloned()
         .ok_or("Choose a skin.")?;
-    work(move || Ok(cleanup::candidates(&skin.snapshot()?))).await
+    work(move || Ok(cleanup::candidates(&skin.snapshot()?, &ini))).await
 }
 #[tauri::command]
 async fn export_folder(

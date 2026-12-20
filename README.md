@@ -41,27 +41,27 @@ you can draw your own numbers in **defaults** or import other skins and pick ind
 
 ## editing your skin
 
-categories start closed in **mix**, **hitsounds**, **colors** and **cleanup**. search in the first three sections to open matching groups. **colors** uses the same categories as **mix** and shows only images.
+categories start closed in **mix**, **hitsounds**, **colors** and **cleanup**. search in the first three sections to open matching groups. **mix** and **colors** share the same image groups. sounds live in **hitsounds**.
 
 ### swap a whole category or just one file
 
-in **mix**, click the source beside a category, search for a skin and choose it. **hitcircle** swaps the circle, overlay, numbers and their spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
+in **mix**, choose a source next to **gameplay** for a complete set of hit objects. open the arrow to change just one group, then open that group for individual files. **hitcircle** swaps the circle, overlay, numbers and their spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
 
 expand **song select** to swap the carousel, selection buttons, back button, mode indicators or menu layout separately. the main source changes the whole menu. button changes include their hover images. **mods** contains the individual modifier icons.
 
-**score**, **combo** and **leaderboard numbers** have separate groups. shared images appear once. the categories follow [rockroller’s list of skinnable files][asset-list] with separate groups for common edits such as approach circles and slider circles.
+open **hud** for **score**, **combo** and **leaderboard numbers**. under **other modes**, expand **mania**, **taiko** or **catch** to edit that mode on its own. shared images appear once. the categories follow [rockroller’s list of skinnable files][asset-list] with separate groups for common edits such as approach circles and slider circles.
 
 choose **full view** to compare skins before applying one with **use skin**. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. **all images** shows the individual files. the sample uses the first frame of animated back buttons and approximates missing graphics.
 
 choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. changing one frame’s source switches the animation together in both resolutions. use **reset source** to return to the base, or undo to restore your previous mix.
 
 - check several items and use **choose source** to change the selection. **mixed** means the group uses more than one skin.
-- **extra images** and **extra sounds** keep alternate files separate from the main elements. paths used by custom number sets and mania images in `skin.ini` stay in their respective groups.
+- mixxer reads custom number and mania image paths from `skin.ini` so you can find them alongside the standard elements.
 - in **colors**, source changes apply to matching items. **reset color** keeps your choice of source.
 
 ### adjust hitsounds
 
-use **replace all hitsounds** to take the selected skin’s full hitsound set. missing sounds are omitted from the mix. menu clicks, the settings slider, countdown and gameplay cues like combo break stay separate. original folders stay untouched. choosing a source for a sound group replaces just that group.
+choose a source beside **gameplay hitsounds** to swap **normal**, **soft**, **drum**, **sliders** and **spinner** together. open the arrow to swap just one set or listen to individual sounds. missing sounds are omitted from the mix. menu clicks, combo breaks, countdowns, taiko and nightcore sounds stay separate.
 
 in **hitsounds**, you can lower the pitch of a clap without slowing it down, then switch between the original and edited clips to hear the difference. pitch is in semitones and speed is a percentage of the original tempo. both controls work on individual sounds or whole categories.
 
@@ -75,7 +75,7 @@ the hex code sets the hue. leave **saturation** and **lightness** at zero to kee
 
 ### design hitcircles and numbers
 
-to borrow an existing set of numbers, open **defaults** inside **mix**. mixxer finds the digits even when the skin uses a custom digit prefix.
+to borrow an existing set of numbers, open **mix** → **gameplay** → **defaults**. mixxer finds the digits even when the skin uses a custom digit prefix.
 
 to draw your own, open **defaults** in the sidebar. choose an installed font, use **load font** to open a font file or click **generate defaults** to try the suggested font. adjust the height, spacing, fill, gradient and drop shadow. click any slider value to type an exact number. press enter to apply it or escape to cancel.
 
@@ -107,7 +107,7 @@ the [15 preview maps](#preview-beatmaps) work offline. mixxer includes only the 
 
 ### clean up before exporting
 
-in **cleanup**, check the files you want to leave out. **select all** and **deselect all** beside **review manually** affect only that group. **select suggested** picks out common extras like design files, fonts, archives and shortcuts. review the list before exporting, especially if your skin uses custom folders or filenames.
+in **cleanup**, check the files you want to leave out. unrecognized images from the base skin appear under **review manually**. mixxer checks the original `skin.ini` and edited font prefixes before listing files and again at export. unchecked files stay in the skin. **select all** and **deselect all** beside **review manually** affect only that group. **select suggested** picks out common extras like design files, fonts, archives and shortcuts. review the list before exporting, especially if your skin uses custom folders or filenames.
 
 in **extras**, choose **missing only** to fill gaps in the sd files or **replace sd** to rebuild them all from `@2x.png` images. both options keep the hd originals. **optimize png** uses lossless compression and keeps a new file only if it’s smaller.
 

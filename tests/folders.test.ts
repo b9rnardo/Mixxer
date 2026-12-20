@@ -79,12 +79,14 @@ it("loads one collection, reveals the selected source, and exports original fold
   expect(get(".source-option small")).toBeNull();
   await click(".source-option button");
   await click('[aria-label="song select"] .disclosure');
-  await click('[aria-label="source for carousel"]');
+  await click('[aria-label="source for carousel category"]');
   await click(".source-option:nth-child(2) button");
+  await click('[aria-label="carousel"] .disclosure');
   expect(get('[aria-label="source for star2"]').textContent).toBe("not in mix");
-  expect(get('[aria-label="source for selection buttons"]').textContent).toBe(
-    "red",
-  );
+  expect(
+    get('[aria-label="source for selection buttons category"]').textContent,
+  ).toBe("red");
+  await click('[aria-label="selection buttons"] .disclosure');
   await click('[aria-label="source for selection-mode"]');
   await click(".source-option:nth-child(2) button");
   expect(get('[aria-label="source for selection-mode-over"]').textContent).toBe(

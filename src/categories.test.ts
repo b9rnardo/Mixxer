@@ -3,6 +3,7 @@ import {
   catalog,
   category,
   filterSections,
+  groupSections,
   matches,
   sourceSummary,
 } from "./categories";
@@ -36,13 +37,12 @@ const donor = {
 };
 const sections = catalog([base, donor]);
 
-it("groups digits, sound and image variants once in gameplay order", () => {
+it("groups digit and image variants once in gameplay order", () => {
   expect(sections.map((s) => s.name)).toEqual([
     "hitcircle",
     "defaults",
     "cursor",
     "sliders",
-    "hitsounds",
   ]);
   expect(sections[1].keys).toEqual(["digit/0", "digit/9"]);
   expect(sections[3].keys).toEqual([
@@ -52,7 +52,7 @@ it("groups digits, sound and image variants once in gameplay order", () => {
   ]);
   expect(category("image/selection-mod-hardrock")).toBe("mods");
   expect(category("image/scorebar-colour-1")).toBe("health bar");
-  expect(category("sound/menuhit")).toBe("interface sounds");
+  expect(category("sound/menuhit")).toBe("clicks");
 });
 it("narrows category changes to matches and keeps missing files", () => {
   const keys = sections[0].keys;
@@ -100,7 +100,7 @@ it("organizes audio by sample set and purpose without dropping or duplicating so
     "taiko",
     "spinner",
     "nightcore",
-    "gameplay",
+    "playfield",
     "multiplayer",
     "hovers",
     "other sounds",
@@ -146,8 +146,11 @@ it("separates unused variants and preserves configured gameplay paths", () => {
     "image/hitcircleoverlay",
   ]);
   expect(keys("editor")).toEqual(["image/hitcircleselect"]);
-  expect(keys("extra images")).toHaveLength(4);
-  expect(keys("extra sounds")).toEqual(["sound/extras/normal-hitnormal"]);
+  expect(keys("extra images")).toBeUndefined();
+  expect(keys("extra sounds")).toBeUndefined();
+  expect(catalog([skin], "hitsounds")).toEqual([
+    { name: "extra sounds", keys: ["sound/extras/normal-hitnormal"] },
+  ]);
   expect(keys("score")).toEqual(["image/font/my-0"]);
   expect(keys("leaderboard numbers")).toEqual(["image/scoreentry-1"]);
   expect(keys("mania notes")).toEqual(["image/notes/left"]);
@@ -155,7 +158,13 @@ it("separates unused variants and preserves configured gameplay paths", () => {
   expect(keys("ranking")).toEqual(["image/rank-forum"]);
   expect(keys("other images")).toBeUndefined();
   expect(sections.flatMap((s) => s.keys).sort()).toEqual(
-    [...skin.items].sort(),
+    skin.items
+      .filter(
+        (k) =>
+          !k.startsWith("sound/") &&
+          (!category(k).includes("extra") || Object.hasOwn(skin.groups, k)),
+      )
+      .sort(),
   );
 });
 
@@ -187,14 +196,20 @@ it("keeps controls, gameplay cues and alternate files out of replace all hitsoun
     "normal-hitclap-spare",
     "backup/normal-hitnormal",
   ].map((x) => "sound/" + x);
-  const groups = catalog([{ ...base, items: sounds }]);
-  expect(groups.find((g) => g.name === "hitsounds")?.keys).toEqual([
-    "sound/drum-sliderslide",
+  const skin = { ...base, items: sounds };
+  expect(catalog([skin])).toEqual([]);
+  const groups = groupSections(catalog([skin], "hitsounds"));
+  expect(groups.find((g) => g.name === "gameplay hitsounds")?.keys).toEqual([
     "sound/normal-hitclap",
+    "sound/drum-sliderslide",
   ]);
-  expect(category("sound/sliderbar")).toBe("interface sounds");
-  expect(category("sound/comboburst-2")).toBe("gameplay sounds");
-  expect(category("sound/count1s")).toBe("gameplay sounds");
+  expect(groups.find((g) => g.name === "interface sounds")?.keys).toContain(
+    "sound/sliderbar",
+  );
+  expect(groups.find((g) => g.name === "gameplay effects")?.keys).toEqual([
+    "sound/count1s",
+    "sound/comboburst-2",
+  ]);
   expect(groups.flatMap((g) => g.keys).sort()).toEqual(sounds.sort());
 });
 
@@ -246,4 +261,113 @@ it("filters song select parts by name and lists shared images just once", () => 
   expect(
     filterSections(groups, "song select", "mode indicators", "default")[0].keys,
   ).toEqual(["image/mode-osu-small"]);
+});
+
+it("keeps gameplay hitsounds separate from modes, effects and UI, even when searching", () => {
+  const items = [
+    "normal-hitnormal",
+    "soft-hitfinish",
+    "drum-hitclap",
+    "normal-slidertick",
+    "spinnerbonus-max",
+    "spinnerspin",
+    "nightcore-hat",
+    "taiko-drum-hitclap",
+    "menuhit",
+    "combobreak",
+    "count2s",
+    "back-button-click",
+  ].map((k) => "sound/" + k);
+  const list = catalog(
+    [
+      { ...base, items },
+      { ...donor, items },
+    ],
+    "hitsounds",
+  );
+  const groups = groupSections(list);
+  expect(groups.map((g) => g.name)).toEqual([
+    "gameplay hitsounds",
+    "gameplay effects",
+    "interface sounds",
+    "modes & mods",
+  ]);
+  expect(groups[0].children.map((g) => g.name)).toEqual([
+    "normal",
+    "soft",
+    "drum",
+    "sliders",
+    "spinner",
+  ]);
+  expect(groups[0].keys).toEqual(items.slice(0, 6));
+  expect(groups.flatMap((g) => g.keys).sort()).toEqual([...items].sort());
+  expect(
+    filterSections(list, "all", "hitsounds", "default").flatMap((s) => s.keys),
+  ).toEqual(items.slice(0, 6));
+  expect(
+    filterSections(list, "gameplay hitsounds", "clap", "default").flatMap(
+      (s) => s.keys,
+    ),
+  ).toEqual(["sound/drum-hitclap"]);
+});
+
+it("groups gameplay graphics separately from the cursor, HUD and menus", () => {
+  const list = catalog([
+    base,
+    donor,
+    {
+      ...base,
+      items: ["image/score-1", "image/selection-mod-hardrock", "image/star"],
+    },
+  ]);
+  const groups = groupSections(list);
+  expect(groups.map((g) => g.name)).toEqual([
+    "gameplay",
+    "cursor",
+    "hud",
+    "song select",
+    "interface",
+  ]);
+  expect(groups[0].children.map((g) => g.name)).toEqual([
+    "hitcircle",
+    "defaults",
+    "sliders",
+  ]);
+  expect(groups[3].children[0].name).toBe("carousel");
+  expect(
+    filterSections(list, "gameplay", "default-9", "default").flatMap(
+      (s) => s.keys,
+    ),
+  ).toEqual(["digit/9"]);
+});
+
+it("keeps the other modes nested and selects each file once", () => {
+  const list = catalog([
+    {
+      ...base,
+      items: [
+        "image/mania-note1",
+        "image/mania-key1",
+        "image/taiko-roll-end",
+        "image/fruit-grapes",
+        "image/misc",
+        "image/backup/fruit-grapes",
+      ],
+    },
+  ]);
+  const [other] = groupSections(list);
+  expect(other.name).toBe("other modes");
+  expect(other.keys).toHaveLength(4);
+  expect(other.children.map((c) => c.name)).toEqual([
+    "mania",
+    "taiko",
+    "catch",
+  ]);
+  expect(other.children[0].children.map((c) => c.name)).toEqual([
+    "mania keys",
+    "mania notes",
+  ]);
+  expect(filterSections(list, "other modes", "grapes", "default")).toEqual([
+    { name: "catch fruits", keys: ["image/fruit-grapes"] },
+  ]);
 });

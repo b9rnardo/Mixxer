@@ -9,6 +9,7 @@ export type SourceChoice = {
   name: string;
   keys: string[];
   group?: string;
+  settingGroups?: string[];
   focus?: string;
   full?: boolean;
 };
@@ -180,7 +181,7 @@ export function SourcePicker({
       focus && hasItem(skin, focus)
         ? focus
         : keys.find((k) => hasItem(skin, k));
-    return key || choice.group === "hitsounds" ? [{ skin, key }] : [];
+    return key || choice.group === "gameplay hitsounds" ? [{ skin, key }] : [];
   });
   const preview =
     sources.find(({ skin }) => skin.id === (candidate ?? selected))?.skin ??
@@ -256,7 +257,7 @@ export function SourcePicker({
               )}
               <button onClick={() => select(skin)}>
                 <span>{skin.name}</span>
-                {choice.group === "hitsounds" && (
+                {sound(keys[0] ?? "") && (
                   <small>
                     {keys.filter((k) => hasItem(skin, k)).length}/{keys.length}
                   </small>

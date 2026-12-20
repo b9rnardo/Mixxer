@@ -65,7 +65,7 @@ export function Category({
         {thumbnail && !expanded && (
           <Picture mix thumb item={thumbnail} plan={plan} />
         )}
-        <span>{name}</span>
+        <span>{name.replace(/^(mania|taiko|catch) /, "")}</span>
         <small>{keys.length}</small>
         {changed && <i aria-label="edited" />}
       </button>

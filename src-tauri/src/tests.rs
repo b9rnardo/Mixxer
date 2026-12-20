@@ -478,7 +478,7 @@ fn cleanup_protects_references_and_writes_only_new_copies() -> Result<()> {
     ] {
         files.insert(file.into(), vec![1].into());
     }
-    let extras = cleanup::candidates(&files);
+    let extras = cleanup::candidates(&files, &Default::default());
     assert_eq!(extras.len(), 3);
     let lib = vec![Arc::new(Skin::new(files, "base")?)];
     let mut p = plan("original");
@@ -1594,5 +1594,78 @@ fn framerate_survives_other_edits_and_rejects_invalid_replacements() -> Result<(
     )?;
     assert_eq!(skin::ini(&files).matches("AnimationFramerate:").count(), 1);
     assert_eq!(config::read(&files)["AnimationFramerate"], "30");
+    Ok(())
+}
+
+#[test]
+fn cleanup_respects_custom_glyphs_mania_frames_and_edited_prefixes() -> Result<()> {
+    let config = r#"[General]
+Name: referenced
+[Fonts]
+HitCirclePrefix: "Digits\HC"
+ScorePrefix: fonts\score
+ComboPrefix: fonts/nums
+[Mania]
+Keys: 4
+NoteImage0: "mania\tap1.png" // custom note
+KeyImage0D: mania/key@2x.png
+[Mania]
+Keys: 7
+StageLeft: lane/left
+[Custom]
+Sprite: art/icon.png
+"#;
+    let mut files = Files::from([("skin.ini".into(), config.as_bytes().to_vec().into())]);
+    for stem in [
+        "digits/hc-1",
+        "fonts/score-dot",
+        "fonts/score-percent",
+        "fonts/nums-x",
+        "mania/tap1-0",
+        "mania/tap1-7",
+        "mania/key",
+        "lane/left",
+        "art/icon",
+        "cursor",
+        "hitcircle",
+        "menu-back-3",
+        "mania-note2h-2",
+        "fruit-apple",
+        "taiko-bar-left",
+        "unknown",
+        "sliderb-copy",
+        "digits/old",
+        "future/num-comma",
+    ] {
+        for suffix in [".png", "@2x.png"] {
+            files.insert(format!("{stem}{suffix}"), vec![1].into());
+        }
+    }
+    let mut p = plan("original");
+    let extras = cleanup::candidates(&files, &p.ini);
+    assert_eq!(
+        extras.len(),
+        8,
+        "{:?}",
+        extras.iter().map(|e| &e.path).collect::<Vec<_>>()
+    );
+    assert!(extras.iter().all(|file| file.review));
+    p.ini.insert("ScorePrefix".into(), "future/num".into());
+    let extras = cleanup::candidates(&files, &p.ini);
+    assert_eq!(extras.len(), 6);
+    let base = Skin::new(files, "skin")?;
+    let summary = base.summary(0);
+    assert!(base.items.contains_key("digit/1"));
+    assert_eq!(summary.groups["image/mania/tap1-7"], "mania notes");
+    assert_eq!(summary.groups["image/mania/key"], "mania keys");
+    assert_eq!(summary.groups["image/fonts/nums-x"], "combo");
+    let lib = vec![Arc::new(base)];
+    p.excluded = extras.into_iter().map(|e| e.path).collect();
+    let cleaned = p.output(&lib, "clean")?;
+    assert!(cleaned.contains_key("future/num-comma@2x.png"));
+    assert!(!cleaned.contains_key("unknown.png"));
+    assert!(lib[0].files.contains_key("unknown.png"));
+    p.excluded.push("future/num-comma.png".into());
+    assert!(p.output(&lib, "protected").is_err());
     Ok(())
 }

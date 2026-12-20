@@ -57,7 +57,7 @@ const settings: Record<string, string[]> = {
   combo: ["ComboOverlap", "ComboPrefix"],
   playfield: ["ComboBurstRandom"],
   "key counter": ["InputOverlayText"],
-  hitsounds: ["LayeredHitSounds"],
+  "gameplay hitsounds": ["LayeredHitSounds"],
 };
 
 // Replace the exact set from the selected skin. A base-only layer is omitted
@@ -67,7 +67,7 @@ export function mixSource(
   base: Skin,
   donor: Skin | null,
   keys: string[],
-  group?: string,
+  group?: string | string[],
 ): Plan {
   const edits = { ...plan.edits };
   const ini = { ...plan.ini };
@@ -80,7 +80,8 @@ export function mixSource(
       edits[key] = { source: donor.id, removed: true };
     else delete edits[key];
   }
-  for (const field of settings[group ?? ""] ?? []) {
+  const groups = Array.isArray(group) ? group : [group ?? ""];
+  for (const field of new Set(groups.flatMap((name) => settings[name] ?? []))) {
     if (plan.defaults && field === "HitCircleOverlap") continue;
     const value = donor?.config?.[field] ?? "";
     if (!donor || value === (base.config?.[field] ?? "")) delete ini[field];

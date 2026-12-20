@@ -146,6 +146,7 @@ fn configured_groups(
         };
         let field = field.trim().to_ascii_lowercase();
         let path = normalize(raw.trim().trim_matches('"'));
+        let path = path.trim_start_matches("./");
         if path.is_empty() {
             continue;
         }
@@ -183,7 +184,8 @@ fn configured_groups(
             } else {
                 continue;
             };
-            let stem = path.strip_suffix(".png").unwrap_or(&path);
+            let stem = path.strip_suffix(".png").unwrap_or(path);
+            let stem = stem.strip_suffix("@2x").unwrap_or(stem);
             let key = format!("image/{stem}");
             for (name, _) in items
                 .range(key.clone()..)
@@ -219,8 +221,13 @@ impl Skin {
         originals: BTreeMap<String, PathBuf>,
     ) -> Result<Self> {
         let config = ini(&files);
-        let prefix =
-            normalize(&value(&config, "HitCirclePrefix").unwrap_or_else(|| "default".into()));
+        let prefix = normalize(
+            value(&config, "HitCirclePrefix")
+                .as_deref()
+                .unwrap_or("default")
+                .trim_matches('"'),
+        );
+        let prefix = prefix.trim_start_matches("./").to_string();
         ensure!(safe(&prefix), "Invalid hitcircle prefix.");
         let name = value(&config, "Name").unwrap_or_else(|| fallback.into());
         let combo = color(&config, "Combo1").unwrap_or([255, 192, 0]);

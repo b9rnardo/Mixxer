@@ -36,10 +36,10 @@ import {
 } from "./model";
 import {
   catalog,
-  category,
+  groupSections,
+  flatten,
+  type Group,
   filterSections,
-  sourceSummary,
-  songSections,
   hasItem,
   matches,
 } from "./categories";
@@ -331,7 +331,7 @@ function App() {
       elements.name = "files " + (elements.id + 1);
       setSkins([...skins, elements]);
       update(patch(plan, elements.items, { source: elements.id }));
-      navigate(0);
+      navigate(elements.items.every(sound) ? 1 : 0);
     });
   }
   async function load(files?: string[], folder = false) {
@@ -486,32 +486,29 @@ function App() {
       }))
       .filter((section) => section.keys.length);
   }, [skins, base, page, !!plan.defaults]);
-  const groups = sections.map((s) => s.name);
-  const hitKeys = useMemo(
-    () =>
-      page === 1
-        ? sections
-            .flatMap((s) => s.keys)
-            .filter((key) => category(key) === "hitsounds")
-        : [],
-    [page, sections],
+  const groups = useMemo(() => groupSections(sections), [sections]);
+  const tree =
+    filter === "all" && !query.trim()
+      ? groups
+      : groupSections(
+          filterSections(sections, filter, query, base?.prefix ?? "default"),
+        );
+  const visible = tree.flatMap((s) => s.keys);
+  const allGroups = useMemo(
+    () => new Map(flatten(groups).map((g) => [g.name, g])),
+    [groups],
   );
-  const filteredSections = filterSections(
-    sections,
-    filter,
-    query,
-    base?.prefix ?? "default",
-  );
-  const visible = filteredSections.flatMap((s) => s.keys);
-  const openNames =
-    expanded ??
-    (query.trim() || filter !== "all"
-      ? filteredSections.map((s) => s.name)
-      : []);
-  const allOpen = filteredSections.every((s) => openNames.includes(s.name));
-  const active = visible.includes(item)
-    ? item
-    : (filteredSections.find((s) => openNames.includes(s.name))?.keys[0] ?? "");
+  const names = flatten(tree).map((g) => g.name);
+  const openNames = expanded ?? (query.trim() || filter !== "all" ? names : []);
+  const allOpen = names.every((name) => openNames.includes(name));
+  function firstOpen(nodes: Group[]): string | undefined {
+    for (const g of nodes) {
+      if (!openNames.includes(g.name)) continue;
+      const key = g.children.length ? firstOpen(g.children) : g.keys[0];
+      if (key) return key;
+    }
+  }
+  const active = visible.includes(item) ? item : (firstOpen(tree) ?? "");
   const sample =
     page === 0 &&
     !active &&
@@ -604,34 +601,71 @@ function App() {
       notify(String(e));
     }
   }
-  function renderSongRows(keys: string[]) {
-    const all = songSections(
-      sections.find((s) => s.name === "song select")!.keys,
+  function renderSection(section: Group, parent?: Group) {
+    const { name, keys, children } = section;
+    const full = allGroups.get(name)!;
+    const shown = openNames.includes(name);
+    function chooseGroup() {
+      player.stop();
+      pickSource({
+        name,
+        group:
+          parent?.name === "song select"
+            ? name === "carousel"
+              ? "song select"
+              : undefined
+            : name,
+        keys: groupKeys(full, sections),
+        settingGroups:
+          page === 0 &&
+          !parent &&
+          name !== "song select" &&
+          full.children.length
+            ? full.children.map((child) => child.name)
+            : undefined,
+      });
+    }
+    return (
+      <section
+        key={name}
+        aria-label={name}
+        className={parent ? "mix-subgroup" : "mix-section"}
+      >
+        <Category
+          name={name}
+          keys={keys}
+          plan={plan}
+          skins={skins}
+          expanded={shown}
+          selected={selected}
+          onSelect={(next, focus) => {
+            select(next);
+            view(focus);
+          }}
+          onToggle={() => {
+            expand(
+              shown
+                ? openNames.filter((x) => x !== name)
+                : [...openNames, name],
+            );
+            if (!shown && !children.length && !selected.length) view(keys[0]);
+          }}
+          pickSource={
+            page === 0 || (page === 1 && !parent) ? chooseGroup : undefined
+          }
+          onSource={(skin) => {
+            const scope = page === 1 ? full.keys : keys;
+            if (skin) applySource(skin, scope);
+            else set(null, scope);
+            if (!selected.length) view(keys[0]);
+          }}
+        />
+        {shown &&
+          (children.length
+            ? children.map((child) => renderSection(child, section))
+            : keys.map(renderRow))}
+      </section>
     );
-    return songSections(keys).map((part) => {
-      const scope = all.find((s) => s.name === part.name)!.keys;
-      return (
-        <div key={part.name} className="song-group">
-          <div className="row subcategory">
-            <span>{part.name}</span>
-            {page === 0 && (
-              <SourceButton
-                name={part.name}
-                summary={sourceSummary(plan, scope, skins)}
-                onClick={() =>
-                  pickSource({
-                    name: part.name,
-                    keys: scope,
-                    group: part.name === "carousel" ? "song select" : undefined,
-                  })
-                }
-              />
-            )}
-          </div>
-          {part.keys.map(renderRow)}
-        </div>
-      );
-    });
   }
   function renderRow(k: string) {
     const s = skins[edits[k]?.source ?? plan.base],
@@ -1017,11 +1051,7 @@ function App() {
                   <label className="search">
                     <Search />
                     <input
-                      placeholder={
-                        page === 1
-                          ? "find a category or sound"
-                          : "find a category or element"
-                      }
+                      placeholder={page === 1 ? "find sounds" : "find elements"}
                       type="search"
                       value={query}
                       onChange={(e) => {
@@ -1041,25 +1071,11 @@ function App() {
                     }}
                   >
                     <option value="all">all categories</option>
-                    {groups.map((g) => (
-                      <option key={g}>{g}</option>
+                    {groups.map(({ name }) => (
+                      <option key={name}>{name}</option>
                     ))}
                   </select>
                 </div>
-                {hitKeys.length > 0 && (
-                  <button
-                    className="link generated-link"
-                    onClick={() =>
-                      pickSource({
-                        name: "all hitsounds",
-                        group: "hitsounds",
-                        keys: hitKeys,
-                      })
-                    }
-                  >
-                    replace all hitsounds
-                  </button>
-                )}
                 {plan.defaults && page !== 1 && (
                   <button
                     className="link generated-link"
@@ -1081,14 +1097,10 @@ function App() {
                     }}
                   />
                   <span className="caption-count">
-                    {!!filteredSections.length && (
+                    {!!tree.length && (
                       <button
                         className="link"
-                        onClick={() =>
-                          expand(
-                            allOpen ? [] : filteredSections.map((s) => s.name),
-                          )
-                        }
+                        onClick={() => expand(allOpen ? [] : names)}
                       >
                         {allOpen ? "collapse all" : "expand all"}
                       </button>
@@ -1098,64 +1110,7 @@ function App() {
                   <span>source</span>
                 </div>
                 <div className="scroll" key={filter + query + page}>
-                  {filteredSections.map(({ name, keys }) => {
-                    const shown = openNames.includes(name);
-                    return (
-                      <section
-                        aria-label={name}
-                        key={name}
-                        className="mix-section"
-                      >
-                        <Category
-                          name={name}
-                          keys={keys}
-                          plan={plan}
-                          skins={skins}
-                          expanded={shown}
-                          selected={selected}
-                          onSelect={(next, focus) => {
-                            select(next);
-                            view(focus);
-                          }}
-                          onToggle={() => {
-                            expand(
-                              shown
-                                ? openNames.filter((x) => x !== name)
-                                : [...openNames, name],
-                            );
-                            if (!shown && !selected.length) view(keys[0]);
-                          }}
-                          pickSource={
-                            page === 0
-                              ? () => {
-                                  const full = sections.find(
-                                    (s) => s.name === name,
-                                  )!;
-                                  pickSource({
-                                    name,
-                                    group: name,
-                                    keys: groupKeys(full, sections),
-                                  });
-                                }
-                              : undefined
-                          }
-                          onSource={(skin) => {
-                            const scope =
-                              page === 1
-                                ? sections.find((s) => s.name === name)!.keys
-                                : keys;
-                            if (skin) applySource(skin, scope);
-                            else set(null, scope);
-                            if (!selected.length) view(keys[0]);
-                          }}
-                        />
-                        {shown &&
-                          (name === "song select"
-                            ? renderSongRows(keys)
-                            : keys.map(renderRow))}
-                      </section>
-                    );
-                  })}
+                  {tree.map((group) => renderSection(group))}
                   {!visible.length && (
                     <p className="note">no matching elements</p>
                   )}
@@ -1494,7 +1449,9 @@ function App() {
               return;
             }
             const { keys, group, focus } = choice;
-            update(mixSource(plan, base, skin, keys, group));
+            update(
+              mixSource(plan, base, skin, keys, choice.settingGroups ?? group),
+            );
             const shown = skin ?? base;
             const first =
               focus && hasItem(shown, focus)

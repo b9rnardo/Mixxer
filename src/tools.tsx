@@ -380,7 +380,7 @@ export function Cleanup({ plan, update }: Props) {
   const chosen = new Set(plan.excluded);
   useEffect(() => {
     let stale = false;
-    invoke<Extra[]>("extras", { base: plan.base })
+    invoke<Extra[]>("extras", { base: plan.base, ini: plan.ini })
       .then((data) => {
         if (!stale) set(data);
       })
@@ -390,7 +390,7 @@ export function Cleanup({ plan, update }: Props) {
     return () => {
       stale = true;
     };
-  }, [plan.base]);
+  }, [plan.base, plan.ini]);
   if (!files) return <p>{error || "scanning files…"}</p>;
   const suggested = files.filter((f) => !f.review);
   const review = files.filter((f) => f.review);

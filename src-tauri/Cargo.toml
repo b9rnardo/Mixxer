@@ -1,6 +1,6 @@
 [package]
 name = "mixxer"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 
 [build-dependencies]
@@ -25,6 +25,7 @@ walkdir = "2"
 anyhow = "1"
 base64 = "0.22"
 fontdb = "0.23"
+regex = "1"
 ttf-parser = "0.25"
 tiny-skia = "0.11"
 oxipng = { version = "10.2.1", default-features = false }

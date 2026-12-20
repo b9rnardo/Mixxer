@@ -96,6 +96,14 @@ vi.mock("@tauri-apps/api/core", () => ({
       items: [
         "image/hitcircle",
         "image/hitcircleoverlay",
+        "image/mania-note1",
+        "image/taiko-barline",
+        "image/fruit-apple",
+        "image/my-unused-graphic",
+        "sound/menuhit",
+        "sound/spinnerbonus",
+        "sound/drum-hitfinish",
+        "sound/normal-slidertick",
         "digit/1",
         "digit/0",
         "image/cursor",
@@ -189,6 +197,25 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   await click("footer button:last-child");
   await click(".start button");
   expectClosed();
+  expect(get('[aria-label="hitcircle"]')).toBeNull();
+  expect(get(".list")?.textContent).not.toMatch(/hitsounds|sounds/);
+  await click('[aria-label="other modes"] .disclosure');
+  expect(get('[aria-label="mania notes"]')).toBeNull();
+  await click('[aria-label="mania"] .disclosure');
+  expect(get('[aria-label="mania notes"]')).toBeTruthy();
+  await change("source for mania category", "1");
+  expect(get('[aria-label="source for taiko category"]').textContent).toBe(
+    "base",
+  );
+  expect(get('[aria-label="source for catch category"]').textContent).toBe(
+    "base",
+  );
+  await click('[aria-label="undo"]');
+  await enter(".list .search input", "mania-note1");
+  expect(get(".mix-subgroup .entry").textContent).toBe("mania-note1");
+  await enter(".list .search input", "");
+  expectClosed();
+  await click('[aria-label="gameplay"] .disclosure');
   expect(
     get('[aria-label="hitcircle"] .disclosure').getAttribute("aria-expanded"),
   ).toBe("false");
@@ -231,10 +258,20 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(document.querySelectorAll(".mix-section .entry").length).toBe(0);
 
   await click("nav button:nth-child(2)");
+  expectClosed();
+  expect(get('[aria-label="normal"]')).toBeNull();
+  await click('[aria-label="source for gameplay hitsounds category"]');
+  await click(".source-option:nth-child(2) button:last-child");
+  expectClosed();
+  expect(current("interface sounds category")).toBe("base");
+  await enter(".list .search input", "spinnerbonus");
+  expect(current("spinnerbonus")).toBe("1");
+  await enter(".list .search input", "");
+  await click('[aria-label="undo"]');
+  await click('[aria-label="gameplay hitsounds"] .disclosure');
   expect(
     get('[aria-label="normal"] .disclosure').getAttribute("aria-expanded"),
   ).toBe("false");
-  expectClosed();
   await click('[aria-label="normal"] .disclosure');
   expect(get('[aria-label="soft"] .disclosure')).toBeTruthy();
   await change("source for normal category", "1");
@@ -242,7 +279,7 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(current("normal-hitnormal")).toBe("1");
   await click('[aria-label="soft"] .disclosure');
   expect(current("soft-hitnormal")).toBe("0");
-  await click(".generated-link");
+  await click('[aria-label="source for gameplay hitsounds category"]');
   await click(".source-option:nth-child(2) button:last-child");
   expect(current("soft-hitnormal")).toBe("");
   expect(current("normal-hitclap")).toBe("1");
