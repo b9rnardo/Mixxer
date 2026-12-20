@@ -1,6 +1,6 @@
 {
   "name": "mixxer",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5",
+    "@fontsource/lato": "^5.3.1",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "lucide-react": "^0.552.0",

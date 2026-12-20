@@ -150,7 +150,7 @@ fn configured_groups(
             continue;
         }
         if matches!(field.as_str(), "scoreprefix" | "comboprefix") {
-            let group = if field == "scoreprefix" {
+            let group = if field == "scoreprefix" || path == "score" {
                 "score"
             } else {
                 "combo"
@@ -161,21 +161,28 @@ fn configured_groups(
             ] {
                 let key = format!("image/{path}-{glyph}");
                 if items.contains_key(&key) {
-                    groups.entry(key).or_insert(group);
+                    if group == "score" {
+                        groups.insert(key, group);
+                    } else {
+                        groups.entry(key).or_insert(group);
+                    }
                 }
             }
-        } else if mania
-            && [
-                "keyimage",
-                "noteimage",
-                "stage",
-                "lighting",
-                "hit",
-                "warningarrow",
-            ]
-            .iter()
-            .any(|prefix| field.starts_with(prefix))
-        {
+        } else if mania {
+            let group = if field.starts_with("keyimage") {
+                "mania keys"
+            } else if field.starts_with("noteimage") {
+                "mania notes"
+            } else if field.starts_with("hit") {
+                "mania results"
+            } else if field.starts_with("stage")
+                || field.starts_with("lighting")
+                || field == "warningarrow"
+            {
+                "mania stage"
+            } else {
+                continue;
+            };
             let stem = path.strip_suffix(".png").unwrap_or(&path);
             let key = format!("image/{stem}");
             for (name, _) in items
@@ -187,7 +194,7 @@ fn configured_groups(
                         .strip_prefix('-')
                         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
                 {
-                    groups.insert(name.clone(), "mania");
+                    groups.insert(name.clone(), group);
                 }
             }
         }

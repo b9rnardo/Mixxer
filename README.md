@@ -47,6 +47,10 @@ categories start closed in **mix**, **hitsounds**, **colors** and **cleanup**. s
 
 in **mix**, click the source beside a category, search for a skin and choose it. **hitcircle** swaps the circle, overlay, numbers and their spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
 
+expand **song select** to swap the carousel, selection buttons, back button, mode indicators or menu layout separately. the main source changes the whole menu. button changes include their hover images. **mods** contains the individual modifier icons.
+
+**score**, **combo** and **leaderboard numbers** have separate groups. shared images appear once. the categories follow [rockroller’s list of skinnable files][asset-list] with separate groups for common edits such as approach circles and slider circles.
+
 choose **full view** to compare skins before applying one with **use skin**. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. **all images** shows the individual files. the sample uses the first frame of animated back buttons and approximates missing graphics.
 
 choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. changing one frame’s source switches the animation together in both resolutions. use **reset source** to return to the base, or undo to restore your previous mix.
@@ -57,7 +61,7 @@ choosing a group replaces the entire set, even during a search. if the new skin 
 
 ### adjust hitsounds
 
-use **replace all hitsounds** to take the selected skin’s full hitsound set. missing sounds are omitted from the mix. interface sounds and the original folders stay untouched. choosing a source for a sound group replaces just that group.
+use **replace all hitsounds** to take the selected skin’s full hitsound set. missing sounds are omitted from the mix. menu clicks, the settings slider, countdown and gameplay cues like combo break stay separate. original folders stay untouched. choosing a source for a sound group replaces just that group.
 
 in **hitsounds**, you can lower the pitch of a clap without slowing it down, then switch between the original and edited clips to hear the difference. pitch is in semitones and speed is a percentage of the original tempo. both controls work on individual sounds or whole categories.
 
@@ -213,6 +217,8 @@ the preview favors hd textures, falls back to sd and ignores beatmap skin overri
 - skins with `cursormiddle` use a continuous [cursor trail][cursor-trail]. other skins use separate trail images.
 - [followpoints][followpoints] leave a slider at its final endpoint, including repeats. their [animation][animation] loops once per second unless the skin specifies a frame rate.
 - autoplay shows 100.00% accuracy. oversized percent textures shift the digits without drawing a visible symbol. the exported texture stays intact.
+- the key counter simulates alternating keyboard presses. it uses the skin’s `scoreentry` digits and approximates the button labels and missing digits with lato. combo numbers appear only when the skin defines a combo prefix and supplies the digits.
+- preview hides solid dark score panels it recognizes in full-width health bar backgrounds. the exported image keeps the original panel.
 - scores, judgments and spinner motion are approximate.
 
 </details>
@@ -223,7 +229,7 @@ mixxer’s approach to swapping files and categories was inspired by [osuskinmix
 
 the digit editor and settings panel take cues from the [osu! hitcircle generator](https://corne2plum3.github.io/osu-hitcircle-generator.github.io/) and [osuck’s skin.ini editor](https://skins.osuck.net/tools/skin.ini). the tools in **extras** draw on [optimized-hd2sd](https://github.com/breadles5/optimized-hd2sd) and [pingo](https://css-ig.net/pingo).
 
-mixxer’s editor and demo skins are original. ibm plex mono comes from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
+mixxer’s editor and demo skins are original. ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
 
 ### skinning references
 
@@ -239,3 +245,5 @@ the song select prototype uses the [osu!stable interface reference](https://osu.
 [animation]: https://github.com/ppy/osu/blob/master/osu.%47ame/%53kinning/%4cegacy%53kin%45xtensions.cs
 [slider-body]: https://github.com/ppy/osu/blob/master/osu.%47ame.%52ulesets.%4fsu/%53kinning/%4cegacy/%4cegacy%53lider%42ody.cs
 [circle-renderer]: https://github.com/ppy/osu/blob/master/osu.%47ame.%52ulesets.%4fsu/%53kinning/%4cegacy/%4cegacy%4dain%43ircle%50iece.cs
+
+[asset-list]: https://docs.google.com/spreadsheets/d/1bhn%56-%43%51%52%4dy3%5a0np%51d9%58%53o%54dk%59xz0ew5e648%5300qk%4a%5a8/edit?gid=2074725196

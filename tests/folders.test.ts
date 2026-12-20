@@ -39,7 +39,19 @@ it("loads one collection, reveals the selected source, and exports original fold
         skins: ["red", "blue"].map((name, id) => ({
           id,
           name,
-          items: id ? ["image/cursor"] : ["image/cursor", "image/cursortrail"],
+          items: [
+            "image/cursor",
+            "image/selection-mode",
+            "image/menu-button-background",
+            "image/star",
+            ...(id
+              ? []
+              : [
+                  "image/cursortrail",
+                  "image/selection-mode-over",
+                  "image/star2",
+                ]),
+          ],
           origin: "folder",
           prefix: "default",
           count: 2,
@@ -66,6 +78,19 @@ it("loads one collection, reveals the selected source, and exports original fold
   await click(".start .solid");
   expect(get(".source-option small")).toBeNull();
   await click(".source-option button");
+  await click('[aria-label="song select"] .disclosure');
+  await click('[aria-label="source for carousel"]');
+  await click(".source-option:nth-child(2) button");
+  expect(get('[aria-label="source for star2"]').textContent).toBe("not in mix");
+  expect(get('[aria-label="source for selection buttons"]').textContent).toBe(
+    "red",
+  );
+  await click('[aria-label="source for selection-mode"]');
+  await click(".source-option:nth-child(2) button");
+  expect(get('[aria-label="source for selection-mode-over"]').textContent).toBe(
+    "not in mix",
+  );
+  await click('[aria-label="song select"] .disclosure');
   await click('[aria-label="cursor"] .disclosure');
   expect(JSON.parse(localStorage.getItem("mixxer.folders.v1")!)).toEqual([
     "/osu/Skins",

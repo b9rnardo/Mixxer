@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource/lato/latin-400.css";
+import "@fontsource/lato/latin-700.css";
 import "./style.css";
 import {
   type Skin,
@@ -36,6 +38,8 @@ import {
   catalog,
   category,
   filterSections,
+  sourceSummary,
+  songSections,
   hasItem,
   matches,
 } from "./categories";
@@ -600,6 +604,35 @@ function App() {
       notify(String(e));
     }
   }
+  function renderSongRows(keys: string[]) {
+    const all = songSections(
+      sections.find((s) => s.name === "song select")!.keys,
+    );
+    return songSections(keys).map((part) => {
+      const scope = all.find((s) => s.name === part.name)!.keys;
+      return (
+        <div key={part.name} className="song-group">
+          <div className="row subcategory">
+            <span>{part.name}</span>
+            {page === 0 && (
+              <SourceButton
+                name={part.name}
+                summary={sourceSummary(plan, scope, skins)}
+                onClick={() =>
+                  pickSource({
+                    name: part.name,
+                    keys: scope,
+                    group: part.name === "carousel" ? "song select" : undefined,
+                  })
+                }
+              />
+            )}
+          </div>
+          {part.keys.map(renderRow)}
+        </div>
+      );
+    });
+  }
   function renderRow(k: string) {
     const s = skins[edits[k]?.source ?? plan.base],
       has = !edits[k]?.removed && hasItem(s, k);
@@ -1116,7 +1149,10 @@ function App() {
                             if (!selected.length) view(keys[0]);
                           }}
                         />
-                        {shown && keys.map(renderRow)}
+                        {shown &&
+                          (name === "song select"
+                            ? renderSongRows(keys)
+                            : keys.map(renderRow))}
                       </section>
                     );
                   })}

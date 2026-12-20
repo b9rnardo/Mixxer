@@ -203,3 +203,142 @@ it("loops followpoint frames from each point's fade-in and respects skin FPS", (
   )(746);
   expect(point()).toEqual([0, 0, 255]);
 });
+
+it("rotates only the counter background, draws the HP marker and omits missing combos", () => {
+  const tile = (width: number, height: number, color: string) => {
+    const image = factory(width, height);
+    const c = image.getContext("2d")!;
+    c.fillStyle = color;
+    c.fillRect(0, 0, width, height);
+    return { image, width, height, url: "" };
+  };
+  const bg = tile(190, 48, "red");
+  const ctx = bg.image.getContext("2d")!;
+  ctx.fillStyle = "blue";
+  ctx.fillRect(95, 0, 95, 48);
+  const atlas: Atlas = {
+    "inputoverlay-background": bg,
+    "scorebar-colour:0": tile(120, 13, "green"),
+    "scorebar-colour:1": tile(120, 13, "blue"),
+    "scorebar-marker": tile(6, 6, "white"),
+    "combo-1": tile(24, 36, "yellow"),
+  };
+  const screen = createCanvas(1366, 768);
+  const line = timeline({
+    cs: 4,
+    ar: 8,
+    leniency: 0.7,
+    notes: [
+      {
+        start: 1000,
+        end: 1000,
+        x: 256,
+        y: 192,
+        path: [],
+        spans: 1,
+        step: 1,
+        spin: false,
+        sounds: [],
+        number: 1,
+        color: 0,
+      },
+    ],
+  });
+  const rgb = (x: number, y: number) =>
+    Array.from(
+      screen.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3),
+    );
+  const comboArea = () =>
+    screen
+      .getContext("2d")
+      .getImageData(0, 665, 160, 100)
+      .data.some((v, i) => i % 4 === 0 && v > 200);
+  const draw = renderer(context(screen), atlas, {}, line, factory);
+  draw(1100);
+  expect(rgb(1350, 330)).toEqual([255, 0, 0]);
+  expect(rgb(1350, 515)).toEqual([0, 0, 255]);
+  expect(rgb(1250, 310)).toEqual([12, 12, 18]);
+  expect(rgb(30, 18)).toEqual([0, 128, 0]);
+  expect(rgb(133, 19)).toEqual([255, 255, 255]);
+  expect(comboArea()).toBe(false);
+  draw(1600);
+  expect(rgb(30, 18)).toEqual([0, 0, 255]);
+  atlas["inputoverlay-key"] = tile(42, 42, "black");
+  atlas["scoreentry-1"] = tile(8, 14, "white");
+  const keys = renderer(
+    context(screen),
+    atlas,
+    { InputOverlayText: "#00ff00" },
+    line,
+    factory,
+  );
+  keys(1100);
+  expect(rgb(1342, 350)).toEqual([0, 255, 0]);
+  expect(rgb(1342, 355)).toEqual([0, 255, 0]);
+  keys(900);
+  keys(1100);
+  expect(rgb(1342, 350)).toEqual([0, 255, 0]);
+  const custom = renderer(
+    context(screen),
+    atlas,
+    { ComboPrefix: "custom" },
+    line,
+    factory,
+  );
+  custom(1100);
+  expect(comboArea()).toBe(true);
+  delete atlas["combo-1"];
+  custom(1100);
+  expect(comboArea()).toBe(false);
+});
+
+it("keeps custom counter digits alongside missing ones and leaves the key names intact", () => {
+  const tile = (width: number, height: number, fill: string) => {
+    const image = factory(width, height);
+    const ctx = image.getContext("2d")!;
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, width, height);
+    return { image, width, height, url: "" };
+  };
+  const atlas: Atlas = {
+    "inputoverlay-background": tile(190, 48, "black"),
+    "inputoverlay-key": tile(42, 42, "black"),
+    "scoreentry-1": tile(11, 14, "red"),
+  };
+  const line = timeline({
+    cs: 4,
+    ar: 8,
+    leniency: 0.7,
+    notes: Array.from({ length: 19 }, (_, i) => ({
+      start: 1000 + i * 200,
+      end: 1000 + i * 200,
+      x: 256,
+      y: 192,
+      path: [],
+      spans: 1,
+      step: 1,
+      spin: false,
+      sounds: [],
+      number: 1,
+      color: 0,
+    })),
+  });
+  const screen = createCanvas(1366, 768);
+  const draw = renderer(
+    context(screen),
+    atlas,
+    { InputOverlayText: "#ffffff" },
+    line,
+    factory,
+  );
+  const pixels = (x: number) =>
+    screen.getContext("2d").getImageData(x, 345, 9, 10).data;
+  draw(700);
+  const label = pixels(1332);
+  expect(label.some((v, i) => i % 4 === 0 && v !== label[i + 1])).toBe(false);
+  draw(4800);
+  // K1 has ten presses. Its red "1" must survive the absent "0".
+  const left = pixels(1332);
+  expect(left.every((v, i) => v === [255, 0, 0, 255][i % 4])).toBe(true);
+  expect(pixels(1343).some((v, i) => i % 4 === 1 && v > 80)).toBe(true);
+});

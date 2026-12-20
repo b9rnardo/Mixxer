@@ -177,7 +177,9 @@ function Integer({
       {name}
       <input
         type="number"
-        min={fps ? -1 : -2048}
+        aria-label={name}
+        placeholder={fps ? "auto" : undefined}
+        min={fps ? 1 : -2048}
         max={fps ? 1000 : 2048}
         value={draft ?? value}
         onChange={(e) => set(e.target.value)}
@@ -189,9 +191,11 @@ function Integer({
           }
         }}
         onBlur={(e) => {
-          const v = e.target.value;
-          if (v !== value && e.target.validity.valid && !(fps && v === "0"))
-            change(v);
+          const input = e.currentTarget;
+          if (input.validity.valid && (!fps || input.value !== "")) {
+            const v = fps ? String(input.valueAsNumber) : input.value;
+            if (v !== value) change(v);
+          }
           set(undefined);
         }}
       />
@@ -284,7 +288,11 @@ export function Config({ plan, base, update }: Props & { base: Skin }) {
           </label>
           <Integer
             name="animation framerate"
-            value={values.AnimationFramerate || "-1"}
+            value={
+              Number(values.AnimationFramerate) > 0
+                ? values.AnimationFramerate
+                : ""
+            }
             change={(v) => edit("AnimationFramerate", v)}
           />
           <div className="switches">

@@ -20,6 +20,13 @@ export type Texture = Sprite & { image: CanvasImageSource };
 export type Atlas = Record<string, Texture>;
 export async function decode(sprites: Scene["sprites"]): Promise<Atlas> {
   const atlas: Atlas = {};
+  const fonts =
+    sprites["inputoverlay-key"] && document.fonts
+      ? Promise.allSettled([
+          document.fonts.load("400 19.2px Lato", "K1M2"),
+          document.fonts.load("700 17px Lato", "0123456789"),
+        ])
+      : undefined;
   await Promise.all(
     Object.entries(sprites).map(async ([id, s]) => {
       const image = new Image();
@@ -32,6 +39,7 @@ export async function decode(sprites: Scene["sprites"]): Promise<Atlas> {
       atlas[id] = { ...s, image };
     }),
   );
+  await fonts;
   return atlas;
 }
 type Context = CanvasRenderingContext2D;
@@ -149,17 +157,16 @@ export function renderer(
       const stem = key.split(":")[0];
       frames[stem] = (frames[stem] || 0) + 1;
     }
-  const fps =
-    Number(config.AnimationFramerate) > 0
-      ? Number(config.AnimationFramerate)
-      : 60;
+  const fps = Number(config.AnimationFramerate);
   function frame(id: string, ms: number, loop = true) {
     const count = frames[id];
     if (!count) return id;
     const rate =
-      id === "followpoint" && !(Number(config.AnimationFramerate) > 0)
-        ? count
-        : fps;
+      fps > 0
+        ? fps
+        : id === "followpoint" || id === "scorebar-colour"
+          ? count
+          : 60;
     const i = Math.max(0, Math.floor((ms * rate) / 1000));
     return id + ":" + (loop ? i % count : Math.min(i, count - 1));
   }
@@ -246,12 +253,17 @@ export function renderer(
       text,
       (c) => kind + "-" + (c === "." ? "dot" : c === "%" ? "percent" : c),
     );
+    if (
+      kind === "combo" &&
+      (!config.ComboPrefix?.trim() ||
+        ids.some((id) => id !== "combo-x" && !atlas[id]))
+    )
+      return;
     if (!ids.some((id) => atlas[id])) {
       ctx.save();
       ctx.globalAlpha *= clamp(alpha);
       ctx.textBaseline = "middle";
-      ctx.textAlign =
-        kind === "score" ? "right" : kind === "combo" ? "left" : "center";
+      ctx.textAlign = kind === "score" ? "right" : "center";
       ctx.font =
         "bold " + size * (kind === "digit" ? 45 : 38) + "px sans-serif";
       ctx.fillStyle = "#ffffff";
@@ -437,21 +449,92 @@ export function renderer(
     if (progress === 1) sprite("spinner-clear", centre, 0.65);
     ctx.restore();
   }
+  function healthBar(time: number) {
+    sprite("scorebar-bg", { x: 0, y: 0 }, 1, 1, 0, "", false, true);
+    const id = frame("scorebar-colour", time);
+    const fill = atlas[id];
+    if (!fill) return;
+    const modern = !!atlas["scorebar-marker"];
+    const p = modern ? { x: 12, y: 12.5 } : { x: 5, y: 16 };
+    sprite(id, p, 1, 1, 0, "", false, true);
+    if (fill.width <= 1 && fill.height <= 1) return;
+    ctx.save();
+    if (modern) ctx.globalCompositeOperation = "lighter";
+    sprite(modern ? "scorebar-marker" : "scorebar-ki", {
+      x: p.x + fill.width,
+      y: p.y + fill.height / 2,
+    });
+    ctx.restore();
+  }
+  const keyNames = ["K1", "K2", "M1", "M2"];
+  function keyLabel(p: Point, index: number, count: number, size: number) {
+    const color = config.InputOverlayText || "#000000";
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(size, size);
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    if (!count) {
+      // Button names use the interface font even when a skin supplies digits.
+      ctx.font = "400 19.2px Lato, sans-serif";
+      ctx.fillText(keyNames[index], 0, 7);
+    } else {
+      // A missing scoreentry glyph occupies an 11 x 14 SD cell. Keep
+      // neighbouring custom digits and the one-pixel overlap intact.
+      const text = String(count);
+      const ids = Array.from(text, (digit) => "scoreentry-" + digit);
+      const width = ids.reduce((w, id) => w + (atlas[id]?.width ?? 11) - 1, 1);
+      let x = -width / 2;
+      ctx.font = "700 17px Lato, sans-serif";
+      for (const [i, id] of ids.entries()) {
+        const advance = atlas[id]?.width ?? 11;
+        const center = x + advance / 2;
+        if (!sprite(id, { x: center, y: 0 }, 1, 1, 0, color))
+          ctx.fillText(text[i], center, 6);
+        x += advance - 1;
+      }
+    }
+    ctx.restore();
+  }
+  function keyCounter(time: number) {
+    const unit = H / 480;
+    const bg = atlas["inputoverlay-background"];
+    if (bg) {
+      ctx.save();
+      ctx.translate(W, 200 * unit);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(bg.image, 0, 0, bg.width * 1.05, bg.height);
+      ctx.restore();
+    }
+    const key = atlas["inputoverlay-key"];
+    if (!key || key.width <= 1 || key.height <= 1) return;
+    const current = indexAt(notes, time);
+    for (let i = 0; i < 4; i++) {
+      const held =
+        current >= 0 && i === current % 2 && time < notes[current].end + 60;
+      const p = { x: W - 15 * unit, y: (219 + i * 29.5) * unit };
+      const size = held ? 0.8 : 1;
+      sprite("inputoverlay-key", p, size, 1, 0, held ? "#ffde00" : "");
+      if (bg && bg.width > 1 && bg.height > 1) {
+        // Autoplay alternates the two keyboard inputs, including after seeking.
+        const count = i < 2 ? Math.floor((current + 2 - i) / 2) : 0;
+        keyLabel(p, i, count, size);
+      }
+    }
+  }
   function hud(time: number) {
     const index = indexAt(line.events, time);
     const score = String(line.events[index]?.score ?? 0).padStart(8, "0");
-    sprite("scorebar-bg", { x: 0, y: 0 }, 1, 1, 0, "", false, true);
-    sprite(
-      frame("scorebar-colour", time),
-      { x: 5, y: 16 },
+    healthBar(time);
+    const glyph = atlas["score-5"] ?? atlas["score-0"];
+    digits(
+      "score",
+      score,
+      { x: W - 9.6, y: glyph ? glyph.height * 0.48 : 34 },
+      0.96,
       1,
-      1,
-      0,
-      "",
-      false,
-      true,
     );
-    digits("score", score, { x: W - 12, y: 34 }, 1, 1);
     digits("score", "100.00%", { x: W - 8, y: 75 }, 0.576, 1);
     if (index >= 0)
       digits(
@@ -461,16 +544,7 @@ export function renderer(
         1.32 + 0.16 * clamp(1 - (time - line.events[index].start) / 140),
         1,
       );
-    sprite(
-      "inputoverlay-background",
-      { x: W - (atlas["inputoverlay-background"]?.width || 0), y: 290 },
-      1,
-      1,
-      0,
-      "",
-      false,
-      true,
-    );
+    keyCounter(time);
   }
   return function draw(time: number) {
     ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);

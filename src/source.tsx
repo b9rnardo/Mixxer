@@ -37,15 +37,19 @@ export function SourceButton({
 
 export function numberKeys(skin: Skin, group: string) {
   const field = group === "combo" ? "ComboPrefix" : "ScorePrefix";
-  const prefix = (skin.config?.[field] || "score")
+  const prefix = (
+    skin.config?.[field]?.trim() || (group === "combo" ? "combo" : "score")
+  )
     .toLowerCase()
     .replaceAll("\\", "/");
   return Array.from({ length: 10 }, (_, i) => {
     const key =
-      group === "defaults" ||
-      prefix === skin.prefix.toLowerCase().replaceAll("\\", "/")
-        ? "digit/" + i
-        : "image/" + prefix + "-" + i;
+      group === "leaderboard numbers"
+        ? "image/scoreentry-" + i
+        : group === "defaults" ||
+            prefix === skin.prefix.toLowerCase().replaceAll("\\", "/")
+          ? "digit/" + i
+          : "image/" + prefix + "-" + i;
     return hasItem(skin, key) ? key : undefined;
   });
 }
@@ -78,7 +82,12 @@ function Details({
         {toggle}
       </>
     );
-  const numbers = ["score", "combo", "defaults"].includes(group);
+  const numbers = [
+    "score",
+    "combo",
+    "defaults",
+    "leaderboard numbers",
+  ].includes(group);
   const keys = choice.keys.filter((k) => hasItem(skin, k));
   const digits = numbers ? numberKeys(skin, group) : [];
   const other = keys.filter((k) => !digits.includes(k));

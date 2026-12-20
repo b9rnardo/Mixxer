@@ -333,6 +333,17 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(document.querySelectorAll(".cleanup input:checked")).toHaveLength(3);
   await click(".review-all");
   await click("nav button:nth-child(7)");
+  const fpsSelector = '[aria-label="animation framerate"]';
+  const fps = get(fpsSelector) as HTMLInputElement;
+  expect(fps.placeholder).toBe("auto");
+  expect(fps.value).toBe("");
+  await enter(fpsSelector, "48");
+  for (const invalid of ["", "-1", "0", "1.5"]) {
+    await enter(fpsSelector, invalid);
+    expect(fps.value).toBe("48");
+  }
+  await click('[aria-label="undo"]');
+  expect(fps.value).toBe("");
   await enter(".options .setting input", "my skin");
   await click(".config-head .modes button:nth-child(2)");
   await enter('[aria-label="combo 1 hex"]', "bb44ff");
@@ -419,5 +430,12 @@ it("shows each number slot using the skin's configured font path", async () => {
     "image/font/score-9",
   ]);
   expect(numberKeys(skin, "combo")[8]).toBe("digit/8");
+  expect(
+    numberKeys({ ...skin, config: {}, items: ["image/score-8"] }, "combo")[8],
+  ).toBeUndefined();
   expect(numberKeys(skin, "defaults")[0]).toBe("digit/0");
+  const leaderboard = { ...skin, items: [...skin.items, "image/scoreentry-7"] };
+  expect(
+    numberKeys(leaderboard, "leaderboard numbers").filter(Boolean),
+  ).toEqual(["image/scoreentry-7"]);
 });

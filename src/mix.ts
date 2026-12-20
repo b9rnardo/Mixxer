@@ -12,13 +12,15 @@ export function groupKeys(section: Section, sections: Section[]) {
 function family(key: string) {
   if (!key.startsWith("image/")) return key;
   const stem = label(key);
+  if (/^selection-(mode|mods|random|options)(-over)?$/.test(stem))
+    return stem.replace(/-over$/, "");
   if (/^sliderb(?:\d+|-nd|-spec)?$/.test(stem)) return "sliderb";
   if (/^slider(start|end)circle(overlay)?$/.test(stem))
     return stem.replace(/overlay$/, "");
   if (/^pippidon(clear|fail|idle|kiai)\d*$/.test(stem))
     return stem.replace(/\d+$/, "");
   if (
-    /^(hit(?:0|50|100k?|300[gk]?)|followpoint|sliderfollowcircle|scorebar-colour|menu-back|play-skip|ranking-(accuracy|maxcombo)|comboburst.*|mania-.+|taiko-.+|fruit-.+|lighting[ln])(-\d+)?$/.test(
+    /^(hit(?:0|50|100k?|300[gk]?)|followpoint|sliderfollowcircle|scorebar-colour|menu-back|play-skip|ranking-(accuracy|maxcombo)|comboburst.*|mania-.+|taiko-.+|taiko(?:hit|big)circleoverlay|fruit-.+|lighting[ln])(-\d+)?$/.test(
       stem,
     )
   )
@@ -52,7 +54,9 @@ const settings: Record<string, string[]> = {
   ],
   "song select": ["SongSelectActiveText", "SongSelectInactiveText"],
   score: ["ScoreOverlap", "ScorePrefix"],
-  combo: ["ComboOverlap", "ComboPrefix", "ComboBurstRandom"],
+  combo: ["ComboOverlap", "ComboPrefix"],
+  playfield: ["ComboBurstRandom"],
+  "key counter": ["InputOverlayText"],
   hitsounds: ["LayeredHitSounds"],
 };
 

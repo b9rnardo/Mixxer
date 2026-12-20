@@ -1293,7 +1293,7 @@ fn folder_index_tracks_paths_without_copying_assets_or_duplicating_entries() -> 
     assert!(!first[0].snapshot()?.contains_key("silent.wav"));
     let batch = store_import(&lib, first, skipped);
     assert_eq!(batch.skins[0].groups["image/font/n-1"], "score");
-    assert_eq!(batch.skins[0].groups["image/font/note-0"], "mania");
+    assert_eq!(batch.skins[0].groups["image/font/note-0"], "mania notes");
     let path = fs::read_dir(&cache)?.next().unwrap()?.path();
     let index = fs::read_to_string(&path)?;
     assert!(index.contains("hitcircle.png"));
@@ -1480,6 +1480,7 @@ fn exporting_hitsounds_removes_every_missing_variant_only_in_the_mix() -> Result
             ("normal-hitnormal.ogg".into(), b"old".to_vec().into()),
             ("soft-hitclap.wav".into(), wav.clone().into()),
             ("menuhit.wav".into(), wav.clone().into()),
+            ("sliderbar.wav".into(), wav.clone().into()),
         ]),
         "base",
     )?;
@@ -1508,6 +1509,90 @@ fn exporting_hitsounds_removes_every_missing_variant_only_in_the_mix() -> Result
         .any(|name| name.starts_with("normal-hitnormal.") || name.starts_with("soft-hitclap.")));
     assert_eq!(*files["drum-hitfinish.wav"], wav);
     assert_eq!(*files["menuhit.wav"], wav);
-    assert_eq!(lib[0].files.len(), 4);
+    assert_eq!(*files["sliderbar.wav"], wav);
+    assert_eq!(lib[0].files.len(), 5);
+    Ok(())
+}
+
+#[test]
+fn preview_hud_keeps_the_frame_and_uses_only_explicit_combo_digits() -> Result<()> {
+    let mut files = Files::new();
+    let backdrop = image::Rgba([23, 23, 23, 152]);
+    let mut bg = image::RgbaImage::from_pixel(2730, 158, backdrop);
+    let panel = image::Rgba([0, 0, 0, 255]);
+    for y in 0..84 {
+        for x in 2090..2730 {
+            bg.put_pixel(x, y, panel);
+        }
+    }
+    bg.put_pixel(2150, 96, panel);
+    let original = pixels::encode(&bg, false)?;
+    files.insert("scorebar-bg@2x.png".into(), original.clone().into());
+    let glyph = pixels::encode(&image::RgbaImage::new(32, 48), false)?;
+    let layers = [
+        "inputoverlay-key",
+        "scorebar-marker",
+        "scorebar-ki",
+        "score-1",
+        "scoreentry-1",
+    ];
+    for stem in layers {
+        files.insert(format!("{stem}@2x.png"), glyph.clone().into());
+    }
+    let scene = viewer::scene(&files, "default")?;
+    assert!(!scene.sprites.contains_key("combo-1"));
+    for key in layers {
+        assert_eq!(scene.sprites[key].url, uri(&glyph));
+    }
+    assert_eq!(*files["scorebar-bg@2x.png"], original);
+    for y in 0..84 {
+        for x in 2090..2730 {
+            bg.put_pixel(x, y, backdrop);
+        }
+    }
+    assert_eq!(
+        scene.sprites["scorebar-bg"].url,
+        uri(&pixels::encode(&bg, false)?)
+    );
+    files.insert(
+        "skin.ini".into(),
+        b"[Fonts]\nComboPrefix: score".to_vec().into(),
+    );
+    // A decorated panel is skin art, not a solid backdrop.
+    let mut decorated = pixels::read(&original)?;
+    decorated.put_pixel(2520, 20, image::Rgba([255; 4]));
+    let art = pixels::encode(&decorated, false)?;
+    files.insert("scorebar-bg@2x.png".into(), art.clone().into());
+    let scene = viewer::scene(&files, "default")?;
+    assert_eq!(scene.sprites["scorebar-bg"].url, uri(&art));
+    assert_eq!(scene.sprites["combo-1"].url, uri(&glyph));
+    Ok(())
+}
+
+#[test]
+fn framerate_survives_other_edits_and_rejects_invalid_replacements() -> Result<()> {
+    let mut files = Files::new();
+    files.insert(
+        "skin.ini".into(),
+        b"[General]\nAnimationFramerate: -1\nAnimationFramerate:\nAnimationFrameRate: 48 // fps\n"
+            .to_vec()
+            .into(),
+    );
+    config::apply(&mut files, &BTreeMap::from([("Author".into(), "a".into())]))?;
+    assert_eq!(config::read(&files)["AnimationFramerate"], "48");
+    for bad in ["", "-1", "0", "1.25"] {
+        assert!(config::apply(
+            &mut files,
+            &BTreeMap::from([("AnimationFramerate".into(), bad.into())])
+        )
+        .is_err());
+        assert_eq!(config::read(&files)["AnimationFramerate"], "48");
+    }
+    config::apply(
+        &mut files,
+        &BTreeMap::from([("AnimationFramerate".into(), "30".into())]),
+    )?;
+    assert_eq!(skin::ini(&files).matches("AnimationFramerate:").count(), 1);
+    assert_eq!(config::read(&files)["AnimationFramerate"], "30");
     Ok(())
 }

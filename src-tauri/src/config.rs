@@ -65,6 +65,9 @@ pub fn read(files: &Files) -> Fields {
                 continue;
             }
             if let Some(&k) = keys.iter().find(|k| k.eq_ignore_ascii_case(key)) {
+                if k == "AnimationFramerate" && matches!(value.trim(), "" | "-1") {
+                    continue;
+                }
                 let v = if COLORS.contains(&k) {
                     let Some([r, g, b]) = skin::color(line, k) else {
                         continue;
@@ -94,6 +97,12 @@ pub fn apply(files: &mut Files, changes: &Fields) -> Result<()> {
             "Invalid value for {key}."
         );
         let mut value = raw.trim().to_owned();
+        if k == "AnimationFramerate" {
+            ensure!(
+                value.parse::<u16>().is_ok_and(|n| (1..=1000).contains(&n)),
+                "Invalid number for {key}."
+            );
+        }
         if !value.is_empty() {
             if COLORS.contains(&k) {
                 let [r, g, b] = pixels::rgb(&value)?;
@@ -103,16 +112,9 @@ pub fn apply(files: &mut Files, changes: &Fields) -> Result<()> {
                     matches!(value.as_str(), "0" | "1"),
                     "Invalid switch for {key}."
                 );
-            } else if OVERLAPS.contains(&k) || k == "AnimationFramerate" {
+            } else if OVERLAPS.contains(&k) {
                 let n = value.parse::<i32>()?;
-                ensure!(
-                    if k == "AnimationFramerate" {
-                        n == -1 || (1..=1000).contains(&n)
-                    } else {
-                        (-2048..=2048).contains(&n)
-                    },
-                    "Invalid number for {key}."
-                );
+                ensure!((-2048..=2048).contains(&n), "Invalid number for {key}.");
             } else if k.ends_with("Prefix") {
                 value = value.replace('\\', "/");
                 ensure!(skin::safe(&value), "Invalid font prefix.");

@@ -102,7 +102,7 @@ it("organizes audio by sample set and purpose without dropping or duplicating so
     "nightcore",
     "gameplay",
     "multiplayer",
-    "menu",
+    "hovers",
     "other sounds",
   ]);
   expect(audio.find((s) => s.name === "sliders")?.keys).toEqual(
@@ -122,7 +122,7 @@ it("uses mix categories for colors and leaves out sounds", () => {
 it("separates unused variants and preserves configured gameplay paths", () => {
   const skin = {
     ...base,
-    groups: { "image/font/my-0": "score", "image/notes/left": "mania" },
+    groups: { "image/font/my-0": "score", "image/notes/left": "mania notes" },
     items: [
       "image/hitcircle",
       "image/hitcircleoverlay",
@@ -148,8 +148,9 @@ it("separates unused variants and preserves configured gameplay paths", () => {
   expect(keys("editor")).toEqual(["image/hitcircleselect"]);
   expect(keys("extra images")).toHaveLength(4);
   expect(keys("extra sounds")).toEqual(["sound/extras/normal-hitnormal"]);
-  expect(keys("score")).toEqual(["image/font/my-0", "image/scoreentry-1"]);
-  expect(keys("mania")).toEqual(["image/notes/left"]);
+  expect(keys("score")).toEqual(["image/font/my-0"]);
+  expect(keys("leaderboard numbers")).toEqual(["image/scoreentry-1"]);
+  expect(keys("mania notes")).toEqual(["image/notes/left"]);
   expect(keys("hit results")).toEqual(["image/particle100"]);
   expect(keys("ranking")).toEqual(["image/rank-forum"]);
   expect(keys("other images")).toBeUndefined();
@@ -172,4 +173,77 @@ it("includes navigation controls in song select and separates actual mod icons",
   }
   expect(category("image/selection-mod-hardrock")).toBe("mods");
   expect(category("image/backup/menu-back")).toBe("extra images");
+});
+
+it("keeps controls, gameplay cues and alternate files out of replace all hitsounds", () => {
+  const sounds = [
+    "normal-hitclap",
+    "drum-sliderslide",
+    "sliderbar",
+    "count1s",
+    "comboburst-2",
+    "seeya",
+    "key-press-2",
+    "normal-hitclap-spare",
+    "backup/normal-hitnormal",
+  ].map((x) => "sound/" + x);
+  const groups = catalog([{ ...base, items: sounds }]);
+  expect(groups.find((g) => g.name === "hitsounds")?.keys).toEqual([
+    "sound/drum-sliderslide",
+    "sound/normal-hitclap",
+  ]);
+  expect(category("sound/sliderbar")).toBe("interface sounds");
+  expect(category("sound/comboburst-2")).toBe("gameplay sounds");
+  expect(category("sound/count1s")).toBe("gameplay sounds");
+  expect(groups.flatMap((g) => g.keys).sort()).toEqual(sounds.sort());
+});
+
+it("preserves separate groups for ranked results, mode sprites and countdown", () => {
+  for (const [stem, expected] of Object.entries({
+    count2: "countdown",
+    "comboburst-12": "playfield",
+    "ranking-sh-small": "grades",
+    "ranking-perfect": "ranking",
+    "inputoverlay-key": "key counter",
+    "targetoverlay-pt-4": "target practice",
+    "fruit-pear-overlay": "catch fruits",
+    "comboburst-fruits-0": "catch playfield",
+    "taikobigcircleoverlay-2": "taiko notes",
+    "taiko-hit300k-1": "taiko results",
+    pippidonidle12: "taiko pippidon",
+    "mania-notesh-1": "mania notes",
+    "mania-key2d": "mania keys",
+    "lightingl-1": "mania stage",
+    "mania-hit300g": "mania results",
+    "spinner-top-large": "extra images",
+    "selection-mods-spare": "extra images",
+    "scorebar-bg-test": "extra images",
+  }))
+    expect(category("image/" + stem), stem).toBe(expected);
+});
+
+it("filters song select parts by name and lists shared images just once", () => {
+  const items = [
+    "star",
+    "star2",
+    "menu-button-background",
+    "menu-back-1",
+    "selection-options-over",
+    "mode-osu-small",
+    "songselect-top",
+  ].map((s) => "image/" + s);
+  const groups = catalog([
+    { ...base, items },
+    { ...donor, items },
+  ]);
+  expect(groups).toHaveLength(1);
+  expect(groups[0].keys).toHaveLength(items.length);
+  expect(filterSections(groups, "all", "carousel", "default")[0].keys).toEqual([
+    "image/menu-button-background",
+    "image/star",
+    "image/star2",
+  ]);
+  expect(
+    filterSections(groups, "song select", "mode indicators", "default")[0].keys,
+  ).toEqual(["image/mode-osu-small"]);
 });

@@ -1347,3 +1347,17 @@ footer {
   font-family: "Verdana", Arial, sans-serif;
   font-weight: 400;
 }
+
+.row.subcategory {
+  min-height: 36px;
+  padding-block: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.subcategory > span {
+  grid-column: 2 / 4;
+}
+.subcategory .source-button {
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
