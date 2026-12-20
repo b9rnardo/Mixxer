@@ -35,6 +35,11 @@ def main():
     shutil.copyfile(MAC / "Mixxer.app.tar.gz", mac)
     shutil.copyfile(MAC / "Mixxer.app.tar.gz.sig", str(mac) + ".sig")
     env = os.environ.copy()
+    # The build command accepts a file path in TAURI_SIGNING_PRIVATE_KEY.
+    # The standalone signer uses a separate variable for file paths.
+    key = env.get("TAURI_SIGNING_PRIVATE_KEY", "")
+    if key.startswith("/"):
+        env["TAURI_SIGNING_PRIVATE_KEY_PATH"] = env.pop("TAURI_SIGNING_PRIVATE_KEY")
     env.setdefault("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
     subprocess.run(
         [ROOT / "node_modules/.bin/tauri", "signer", "sign", "--app-version", VERSION, windows],
