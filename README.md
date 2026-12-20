@@ -6,9 +6,11 @@ mixxer works offline and saves your changes to a new skin.
 
 ## download and update
 
-[windows x64 installer (.exe)](https://github.com/b9rnardo/mixxer/releases/latest/download/mixxer-windows-x64-setup.exe) · [macos apple silicon (.app.tar.gz)](https://github.com/b9rnardo/mixxer/releases/latest/download/mixxer-macos-arm64.app.tar.gz) · [all releases](https://github.com/b9rnardo/mixxer/releases)
+[windows x64 installer (.exe)](https://github.com/b9rnardo/mixxer/releases/latest/download/mixxer-windows-x64-setup.exe) · [windows x64 portable (.exe)](https://github.com/b9rnardo/mixxer/releases/latest/download/mixxer-windows-x64-portable.exe) · [macos apple silicon (.app.tar.gz)](https://github.com/b9rnardo/mixxer/releases/latest/download/mixxer-macos-arm64.app.tar.gz) · [all releases](https://github.com/b9rnardo/mixxer/releases)
 
-on windows, run the installer. on mac, unpack the archive and move mixxer to applications. the updater verifies signatures from mixxer. these builds do not have windows authenticode signing or apple notarization.
+on windows, run the installer or put the portable executable in a writable folder and open it directly. the portable build uses the [webview2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and keeps its settings and cache in `mixxer-data` next to the executable. close mixxer before moving the folder. updates replace the portable executable in place.
+
+on mac, unpack the archive and move mixxer to applications. the updater verifies signatures from mixxer. these builds do not have windows authenticode signing or apple notarization.
 
 each time you open mixxer, it checks github releases in the background. when a newer build is available for your platform, **update to** appears in the title bar with the version number. export any work you want to keep before confirming **update and restart**. you can cancel and keep editing. if you’re offline, mixxer skips the check until the next launch.
 

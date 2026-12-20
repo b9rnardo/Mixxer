@@ -18,10 +18,13 @@ npm test
 | --- | --- | --- |
 | macos | `npm run tauri build -- --bundles app` | `src-tauri/target/release/bundle/macos/Mixxer.app` |
 | windows | `npm run tauri build -- --bundles nsis` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
+| windows x64 portable | `npm run tauri build -- --no-bundle --features portable` | `src-tauri/target/release/mixxer.exe` |
+
+the windows workflow builds the installer first, then builds the portable executable and launches it in an empty folder before installing mixxer. keep both executables together in the downloaded artifact. the release script signs them separately and assigns the portable executable its own `windows-x86_64-portable` update target.
 
 ## publish a signed update
 
-increment the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` together. push to `main` and wait for [windows installer](https://github.com/b9rnardo/mixxer/actions/workflows/windows.yml) to finish. from the same commit on an apple silicon mac, use the original tauri updater key and set `RUN_ID` to the windows run id. keep the private key outside the repository and back it up securely.
+increment the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` together. push to `main` and wait for [windows installer and portable](https://github.com/b9rnardo/mixxer/actions/workflows/windows.yml) to finish. from the same commit on an apple silicon mac, use the original tauri updater key and set `RUN_ID` to the windows run id. keep the private key outside the repository and back it up securely.
 
 ```sh
 export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/mixxer.key"
@@ -32,7 +35,8 @@ gh run download "$RUN_ID" -n Mixxer-Windows-x64 -D "src-tauri/target/windows-$ve
 python3 scripts/prepare_release.py "src-tauri/target/windows-$version/Mixxer_${version}_x64-setup.exe"
 assets=src-tauri/target/release-assets
 gh release create "v$version" --target "$(git rev-parse HEAD)" --draft --title "Mixxer $version" \
-  "$assets/Mixxer-Windows-x64-setup.exe" "$assets/Mixxer-macOS-arm64.app.tar.gz" "$assets/latest.json"
+  "$assets/Mixxer-Windows-x64-setup.exe" "$assets/Mixxer-Windows-x64-portable.exe" \
+  "$assets/Mixxer-Windows-x64-portable.exe.sig" "$assets/Mixxer-macOS-arm64.app.tar.gz" "$assets/latest.json"
 ```
 
 check both packages and publish the draft as the latest stable release. only published releases with a newer version and a compatible entry in `latest.json` trigger the update button. ordinary commits, drafts and development builds do not trigger an update.

@@ -22,6 +22,9 @@ def main():
     installer = Path(argv[1])
     if installer.name != f"Mixxer_{VERSION}_x64-setup.exe":
         raise SystemExit("Expected the Windows x64 installer for this version.")
+    standalone = installer.with_name("Mixxer-Windows-x64-portable.exe")
+    if not standalone.is_file():
+        raise SystemExit("Missing portable executable next to the Windows installer.")
     app = MAC / "Mixxer.app"
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     if info["CFBundleShortVersionString"] != VERSION:
@@ -30,8 +33,10 @@ def main():
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
     OUT.mkdir(exist_ok=True)
     windows = OUT / "Mixxer-Windows-x64-setup.exe"
+    portable = OUT / standalone.name
     mac = OUT / "Mixxer-macOS-arm64.app.tar.gz"
     shutil.copyfile(installer, windows)
+    shutil.copyfile(standalone, portable)
     shutil.copyfile(MAC / "Mixxer.app.tar.gz", mac)
     shutil.copyfile(MAC / "Mixxer.app.tar.gz.sig", str(mac) + ".sig")
     env = os.environ.copy()
@@ -41,12 +46,17 @@ def main():
     if key.startswith("/"):
         env["TAURI_SIGNING_PRIVATE_KEY_PATH"] = env.pop("TAURI_SIGNING_PRIVATE_KEY")
     env.setdefault("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
-    subprocess.run(
-        [ROOT / "node_modules/.bin/tauri", "signer", "sign", "--app-version", VERSION, windows],
-        cwd=ROOT, env=env, check=True,
-    )
+    for binary in (windows, portable):
+        subprocess.run(
+            [ROOT / "node_modules/.bin/tauri", "signer", "sign", "--app-version", VERSION, binary],
+            cwd=ROOT, env=env, check=True,
+        )
     platforms = {}
-    for target, asset in [("windows-x86_64", windows), ("darwin-aarch64", mac)]:
+    for target, asset in [
+        ("windows-x86_64", windows),
+        ("windows-x86_64-portable", portable),
+        ("darwin-aarch64", mac),
+    ]:
         platforms[target] = {
             "url": f"{BASE}/{asset.name}",
             "signature": Path(str(asset) + ".sig").read_text().strip(),
