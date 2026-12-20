@@ -4,6 +4,7 @@
 /src-tauri/gen/
 *.osk
 *.zip
+!/src-tauri/preview-defaults.zip
 *.log
 .env*
 .DS_Store

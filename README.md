@@ -99,7 +99,7 @@ use **skin.ini** to change the skin name, combo and interface colors, cursor beh
 
 playback starts at the first kiai section with playable objects. on maps without kiai, you’ll see the approach to the first note. click **random map** to try a different pattern, click the playfield to pause or drag the playhead to revisit a section.
 
-preview starts muted. use the speaker button or drag the volume slider from 0 to 100%. switching maps keeps your volume and pause settings. preview volume only affects playback in mixxer.
+preview starts muted. use the speaker button or drag the volume slider from 0 to 100%. switching maps keeps your volume and pause settings. preview volume only affects playback in mixxer. missing hitsounds use the default sample from the matching normal, soft or drum set. a silent audio file stays silent.
 
 in **preview**, choose **song select** to see the edited menu and **gameplay** to return to the map. song select is experimental. fonts and fallback graphics can differ from osu!stable.
 
@@ -212,7 +212,7 @@ the generator draws at four times sd resolution and samples each sd and hd image
 
 [rosu-map](https://github.com/maxohn/rosu-map) reads timing, sample sets, difficulty and slider paths. mixxer’s [timeline](src/timeline.ts) and [canvas renderer](src/gameplay.ts) draw on a 512 × 384 playfield using the map’s approach rate and circle size. [osucad’s standard ruleset](https://github.com/minetoblend/osucad/tree/cd7736cceca7ca979436093416203f8a4e166866/packages/ruleset-osu/src) informed this implementation.
 
-the preview favors hd textures, falls back to sd and ignores beatmap skin overrides. it can load up to 128 mebibytes of textures and 120 frames per animation. when a local preview pack is available, gameplay fills missing images and hitsounds from the legacy skin. an existing sd image takes priority over a default hd image, including transparent layers. the preview keeps custom animation sequences together. these fallbacks stay out of your exports unless you explicitly use the demo as your base or pick its elements.
+the preview favors hd textures, falls back to sd and ignores beatmap skin overrides. it can load up to 128 mebibytes of textures and 120 frames per animation. every build includes the legacy score digits, symbols and gameplay hitsounds for offline preview. a local preview pack can fill in other missing images. an existing sd image takes priority over a default hd image, including transparent layers. the preview keeps custom animation sequences together. these fallbacks stay out of your exports unless you explicitly use the demo as your base or pick its elements.
 
 - skins with `cursormiddle` use a continuous [cursor trail][cursor-trail]. other skins use separate trail images.
 - [followpoints][followpoints] leave a slider at its final endpoint, including repeats. their [animation][animation] loops once per second unless the skin specifies a frame rate.
@@ -230,7 +230,7 @@ mixxer’s approach to swapping files and categories was inspired by [osuskinmix
 
 the digit editor and settings panel take cues from the [osu! hitcircle generator](https://corne2plum3.github.io/osu-hitcircle-generator.github.io/) and [osuck’s skin.ini editor](https://skins.osuck.net/tools/skin.ini). the tools in **extras** draw on [optimized-hd2sd](https://github.com/breadles5/optimized-hd2sd) and [pingo](https://css-ig.net/pingo).
 
-mixxer’s editor, violet hour and sea glass are original. the optional osu! default demo uses the supplied osu!legacy skin. ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
+mixxer’s editor, violet hour and sea glass are original. the default score, hitsounds and optional osu! default demo come from the supplied osu!legacy skin, originally from [osu! resources](https://github.com/ppy/osu-resources). ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
 
 ### skinning references
 

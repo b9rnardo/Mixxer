@@ -1738,6 +1738,88 @@ fn single_circle_swap_preserves_overlay_digits_and_spacing_after_export() -> Res
     Ok(())
 }
 
+#[test]
+fn offline_preview_has_default_score_and_all_sample_banks_without_skin_files() -> Result<()> {
+    let lib = vec![Arc::new(Skin::blank()?)];
+    let mix = plan("original");
+    let scene = mix.clone().preview_scene(&lib)?;
+    for glyph in [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "percent", "dot", "x",
+    ] {
+        assert!(
+            scene.sprites.contains_key(&format!("score-{glyph}")),
+            "{glyph}"
+        );
+    }
+    assert!(!scene.sprites.contains_key("combo-1"));
+    let zero = serde_json::to_value(&scene.sprites["score-0"])?;
+    assert_eq!(
+        (zero["width"].as_f64(), zero["height"].as_f64()),
+        (Some(33.), Some(46.))
+    );
+    for bank in ["normal", "soft", "drum"] {
+        for sound in [
+            "hitnormal",
+            "hitwhistle",
+            "hitfinish",
+            "hitclap",
+            "slidertick",
+        ] {
+            let key = format!("sound/{bank}-{sound}");
+            let bytes = preview_assets::sample(&mix, &lib, &key)?;
+            let wav = audio::render(&bytes, 0, 100)?;
+            assert!(wav[44..].iter().any(|&v| v != 0), "{key}");
+            if let Some(dir) = std::env::var_os("MIXXER_PROOF_DIR") {
+                fs::create_dir_all(&dir)?;
+                fs::write(Path::new(&dir).join(format!("{bank}-{sound}.wav")), bytes)?;
+            }
+        }
+    }
+    if let Some(dir) = std::env::var_os("MIXXER_PROOF_DIR") {
+        let data = serde_json::json!({"scene":scene, "chart":chart::read(5840774)?});
+        fs::write(
+            Path::new(&dir).join("offline.json"),
+            serde_json::to_vec(&data)?,
+        )?;
+    }
+    assert!(lib[0].items.is_empty());
+    assert_eq!(
+        mix.output(&lib, "blank")?.keys().collect::<Vec<_>>(),
+        ["skin.ini"]
+    );
+    Ok(())
+}
+
+#[test]
+fn missing_samples_never_revive_base_audio_or_override_silent_files() -> Result<()> {
+    let silent = audio::wav(&[0.; 400], 44100, 1)?;
+    let key = "sound/normal-hitnormal";
+    let base = Skin::new(
+        Files::from([("normal-hitnormal.wav".into(), silent.clone().into())]),
+        "base",
+    )?;
+    let lib = vec![Arc::new(base), Arc::new(Skin::blank()?)];
+    let mut mix = plan("original");
+    let custom = preview_assets::sample(&mix, &lib, key)?;
+    assert_eq!(custom, audio::render(&silent, 0, 100)?);
+    let blank = preview_assets::sample(&mix, &lib[1..], key)?;
+    assert_ne!(blank, custom);
+    mix.edits.insert(
+        key.into(),
+        Edit {
+            source: Some(1),
+            ..Default::default()
+        },
+    );
+    assert_eq!(preview_assets::sample(&mix, &lib, key)?, blank);
+    mix.edits.get_mut(key).unwrap().removed = true;
+    assert_eq!(preview_assets::sample(&mix, &lib, key)?, blank);
+    assert!(!mix
+        .output(&lib, "copy")?
+        .contains_key("normal-hitnormal.wav"));
+    Ok(())
+}
+
 #[cfg(legacy_preview)]
 #[test]
 fn preview_supplies_missing_layers_and_samples_without_exporting_them() -> Result<()> {
@@ -1790,7 +1872,6 @@ fn preview_supplies_missing_layers_and_samples_without_exporting_them() -> Resul
     Ok(())
 }
 
-#[cfg(legacy_preview)]
 #[test]
 fn custom_sd_transparency_animation_prefix_and_audio_win_over_legacy() -> Result<()> {
     let transparent = pixels::encode(&image::RgbaImage::new(1, 1), false)?;
@@ -1835,6 +1916,7 @@ fn custom_sd_transparency_animation_prefix_and_audio_win_over_legacy() -> Result
     ] {
         assert!(!scene.sprites.contains_key(name), "{name}");
     }
+    #[cfg(legacy_preview)]
     assert_eq!(
         serde_json::to_value(&scene.sprites["digit-0"])?["width"],
         35.

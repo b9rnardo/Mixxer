@@ -2,6 +2,10 @@
 
 [local setup](../README.md#building-from-source)
 
+## offline preview
+
+`src-tauri/preview-defaults.zip` contains the score images, gameplay samples and original readme from the supplied legacy skin. it is included in every build. to rebuild it from the same archive, run `python3 scripts/preview_defaults.py "/path/to/Unknown.osk"`. the preview uses these assets only for missing files.
+
 ## local preview resources
 
 to include a legacy skin and aller font in a local build, run this before starting the dev server or building the app.
@@ -10,7 +14,7 @@ to include a legacy skin and aller font in a local build, run this before starti
 python3 scripts/preview_assets.py "/path/to/Unknown.osk" "/path/to/Aller.ttf"
 ```
 
-the script copies the font and packs the legacy skin’s images, sounds and credits for the **osu! default** demo and gameplay preview under `src-tauri/preview-assets/`. this folder is ignored by git. the app works without the original downloads once built. a checkout without this folder uses the two original demos and built-in drawing and text fallbacks.
+the script copies the font and packs the legacy skin’s images, sounds and credits for the **osu! default** demo and gameplay preview under `src-tauri/preview-assets/`. this folder is ignored by git. the app works without the original downloads once built. a checkout without this folder uses the two original demos, the offline preview assets and built-in drawing and text fallbacks.
 
 ## run the tests
 

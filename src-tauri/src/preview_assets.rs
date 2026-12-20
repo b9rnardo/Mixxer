@@ -5,29 +5,39 @@ use crate::{
     Plan, Skin,
 };
 use anyhow::{Context, Result};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-fn assets() -> Result<&'static Files> {
-    static FILES: std::sync::OnceLock<Result<Files, String>> = std::sync::OnceLock::new();
-    let data = FILES.get_or_init(|| {
-        #[cfg(legacy_preview)]
-        {
-            skin::archive_files(std::io::Cursor::new(include_bytes!(
-                "../preview-assets/legacy.zip"
-            )))
-            .map_err(|e| e.to_string())
-        }
-        #[cfg(not(legacy_preview))]
-        {
-            Ok(Files::new())
-        }
-    });
-    data.as_ref()
+type Archive = OnceLock<Result<Files, String>>;
+
+// The optional demo is independent of the small offline gameplay pack.
+// Keep their file maps separate so fallback assets never enter the library.
+fn archive(cache: &'static Archive, bytes: &'static [u8]) -> Result<&'static Files> {
+    cache
+        .get_or_init(|| skin::archive_files(std::io::Cursor::new(bytes)).map_err(|e| e.to_string()))
+        .as_ref()
         .map_err(|e| anyhow::anyhow!("Cannot load preview assets: {e}"))
 }
 
+fn gameplay_assets() -> Result<&'static Files> {
+    static FILES: Archive = OnceLock::new();
+    archive(&FILES, include_bytes!("../preview-defaults.zip"))
+}
+
+fn demo_assets() -> Result<&'static Files> {
+    #[cfg(legacy_preview)]
+    {
+        static FILES: Archive = OnceLock::new();
+        archive(&FILES, include_bytes!("../preview-assets/legacy.zip"))
+    }
+    #[cfg(not(legacy_preview))]
+    {
+        static EMPTY: Files = Files::new();
+        Ok(&EMPTY)
+    }
+}
+
 pub fn demo_skin() -> Result<Option<Skin>> {
-    let files = assets()?;
+    let files = demo_assets()?;
     if files.is_empty() {
         return Ok(None);
     }
@@ -53,7 +63,7 @@ fn fill(files: &mut Files, defaults: &Files, name: &str, target: &str) {
 }
 
 pub fn circles(files: &mut Files, prefix: &str) -> Result<()> {
-    let defaults = assets()?;
+    let defaults = demo_assets()?;
     for name in ["hitcircle", "hitcircleoverlay"] {
         fill(files, defaults, name, name);
     }
@@ -69,11 +79,7 @@ pub fn circles(files: &mut Files, prefix: &str) -> Result<()> {
 }
 
 pub fn gameplay(files: &mut Files, prefix: &str) -> Result<()> {
-    let defaults = assets()?;
-    if defaults.is_empty() {
-        return Ok(());
-    }
-    circles(files, prefix)?;
+    let score_files = gameplay_assets()?;
     let ini = skin::ini(files);
     let score = skin::value(&ini, "ScorePrefix")
         .unwrap_or_else(|| "score".into())
@@ -84,11 +90,16 @@ pub fn gameplay(files: &mut Files, prefix: &str) -> Result<()> {
     ] {
         fill(
             files,
-            defaults,
+            score_files,
             &format!("score-{glyph}"),
             &format!("{score}-{glyph}"),
         );
     }
+    let defaults = demo_assets()?;
+    if defaults.is_empty() {
+        return Ok(());
+    }
+    circles(files, prefix)?;
     // cursormiddle selects the continuous trail algorithm. Don't switch a
     // custom cursor to a different trail mode by filling that optional layer.
     if !has(files, "cursor") && !has(files, "cursortrail") {
@@ -147,8 +158,13 @@ pub fn gameplay(files: &mut Files, prefix: &str) -> Result<()> {
 pub fn sample(plan: &Plan, lib: &[Arc<Skin>], key: &str) -> Result<Vec<u8>> {
     let stem = key.strip_prefix("sound/").context("Expected a sound.")?;
     let edit = plan.edits.get(key);
+    let source = edit.and_then(|e| e.source).unwrap_or(plan.base);
     if !edit.is_some_and(|e| e.removed)
-        && (edit.and_then(|e| e.source).is_some() || plan.base(lib)?.items.contains_key(key))
+        && lib
+            .get(source)
+            .context("Unknown source.")?
+            .items
+            .contains_key(key)
     {
         let item = plan.item(lib, key)?;
         if let Some(bytes) = item.values().next() {
@@ -159,9 +175,9 @@ pub fn sample(plan: &Plan, lib: &[Arc<Skin>], key: &str) -> Result<Vec<u8>> {
             };
         }
     }
-    // Supplied samples are WAVs decoded by Web Audio. An unavailable optional
-    // sample is silent, while a corrupt non-empty mix still reports its error.
-    Ok(assets()?
+    // A removed sound stays out of the export. Gameplay uses the original
+    // default WAV for that bank, without falling back to the base skin.
+    Ok(gameplay_assets()?
         .get(&format!("{stem}.wav"))
         .map(|b| b.as_ref().clone())
         .unwrap_or_default())
