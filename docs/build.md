@@ -1,0 +1,38 @@
+# mixxer build and release guide
+
+[local setup](../README.md#building-from-source)
+
+## run the tests
+
+the font tests need arial, dejavu sans or liberation sans. to include gameplay rendering tests and save sample frames, set `MIXXER_PROOF_DIR` before running both suites. the rust tests create the demo skin and chart that the frontend tests render.
+
+```sh
+export MIXXER_PROOF_DIR="$PWD/src-tauri/target/previews"
+cargo test --manifest-path src-tauri/Cargo.toml
+npm test
+```
+
+## build a release
+
+| platform | command | output |
+| --- | --- | --- |
+| macos | `npm run tauri build -- --bundles app` | `src-tauri/target/release/bundle/macos/Mixxer.app` |
+| windows | `npm run tauri build -- --bundles nsis` | `src-tauri/target/release/bundle/nsis/*-setup.exe` |
+
+## publish a signed update
+
+increment the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` together. push to `main` and wait for [windows installer](https://github.com/b9rnardo/mixxer/actions/workflows/windows.yml) to finish. from the same commit on an apple silicon mac, use the original tauri updater key and set `RUN_ID` to the windows run id. keep the private key outside the repository and back it up securely.
+
+```sh
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/mixxer.key"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+npm run tauri build -- --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"},"createUpdaterArtifacts":true}}'
+version=$(node -p "require('./package.json').version")
+gh run download "$RUN_ID" -n Mixxer-Windows-x64 -D "src-tauri/target/windows-$version"
+python3 scripts/prepare_release.py "src-tauri/target/windows-$version/Mixxer_${version}_x64-setup.exe"
+assets=src-tauri/target/release-assets
+gh release create "v$version" --target "$(git rev-parse HEAD)" --draft --title "Mixxer $version" \
+  "$assets/Mixxer-Windows-x64-setup.exe" "$assets/Mixxer-macOS-arm64.app.tar.gz" "$assets/latest.json"
+```
+
+check both packages and publish the draft as the latest stable release. only published releases with a newer version and a compatible entry in `latest.json` trigger the update button. ordinary commits, drafts and development builds do not trigger an update.
