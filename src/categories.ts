@@ -24,10 +24,10 @@ const categories: [string, RegExp][] = [
   ],
   ["pause & fail", /^(pause-|fail-|continue)/],
   ["ranking", /^(ranking-|rank-forum)/],
-  ["mods", /^selection-mod(?:-|s(?:-|$))/],
+  ["mods", /^selection-mod-/],
   [
     "song select",
-    /^(selection-|songselect-|star|mode-|menu-button-background|beatmap-|grade-)/,
+    /^(menu-back(?:-\d+)?$|selection-|songselect-|star|mode-|menu-button-background|beatmap-|grade-)/,
   ],
   [
     "menu",

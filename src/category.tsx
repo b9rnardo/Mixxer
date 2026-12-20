@@ -1,7 +1,8 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { type Skin, type Plan } from "./model";
+import { sound, type Skin, type Plan } from "./model";
 import { SourceButton } from "./source";
-import { matches, sourceSummary } from "./categories";
+import { Picture } from "./media";
+import { hasItem, matches, sourceSummary } from "./categories";
 
 type Props = {
   name: string;
@@ -28,6 +29,14 @@ export function Category({
   pickSource,
   onSource,
 }: Props) {
+  const thumbnail =
+    pickSource &&
+    keys.find(
+      (k) =>
+        !sound(k) &&
+        !plan.edits[k]?.removed &&
+        hasItem(skins[plan.edits[k]?.source ?? plan.base], k),
+    );
   const checked = keys.filter((k) => selected.includes(k)).length;
   const changed = keys.some((k) => plan.edits[k]);
   const summary = sourceSummary(plan, keys, skins);
@@ -53,6 +62,9 @@ export function Category({
         onClick={onToggle}
       >
         {expanded ? <ChevronDown /> : <ChevronRight />}
+        {thumbnail && !expanded && (
+          <Picture mix thumb item={thumbnail} plan={plan} />
+        )}
         <span>{name}</span>
         <small>{keys.length}</small>
         {changed && <i aria-label="edited" />}
@@ -79,7 +91,11 @@ export function Category({
           {skins.map((s) => {
             const count = matches(keys, s).length;
             return (
-              <option key={s.id} value={s.id} disabled={!count}>
+              <option
+                key={s.id}
+                value={s.id}
+                disabled={!count && !keys[0].startsWith("sound/")}
+              >
                 {s.name} ({count}/{keys.length})
               </option>
             );

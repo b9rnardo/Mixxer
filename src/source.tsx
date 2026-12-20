@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { Check, Search, X, RotateCcw, ChevronDown } from "lucide-react";
-import { hasItem, sourceId } from "./categories";
-import { initial, sound, type Plan, type Skin } from "./model";
+import { category, hasItem, sourceId } from "./categories";
+import { label, initial, sound, type Plan, type Skin } from "./model";
+import { SongSelect } from "./song-select";
 import { Picture, usePlayer } from "./media";
 
 export type SourceChoice = {
@@ -9,6 +10,7 @@ export type SourceChoice = {
   keys: string[];
   group?: string;
   focus?: string;
+  full?: boolean;
 };
 
 export function SourceButton({
@@ -33,6 +35,93 @@ export function SourceButton({
   );
 }
 
+export function numberKeys(skin: Skin, group: string) {
+  const field = group === "combo" ? "ComboPrefix" : "ScorePrefix";
+  const prefix = (skin.config?.[field] || "score")
+    .toLowerCase()
+    .replaceAll("\\", "/");
+  return Array.from({ length: 10 }, (_, i) => {
+    const key =
+      group === "defaults" ||
+      prefix === skin.prefix.toLowerCase().replaceAll("\\", "/")
+        ? "digit/" + i
+        : "image/" + prefix + "-" + i;
+    return hasItem(skin, key) ? key : undefined;
+  });
+}
+
+function Details({
+  skin,
+  choice,
+  player,
+}: {
+  skin: Skin;
+  choice: SourceChoice;
+  player: ReturnType<typeof usePlayer>;
+}) {
+  const plan = useMemo(() => initial(skin), [skin]);
+  const group =
+    choice.group ?? skin.groups?.[choice.keys[0]] ?? category(choice.keys[0]);
+  const [parts, showParts] = useState(false);
+  const song = group === "song select";
+  const toggle = song && (
+    <button className="link song-parts" onClick={() => showParts(!parts)}>
+      {parts ? "song select" : "all images"}
+    </button>
+  );
+  if (song && !parts)
+    return (
+      <>
+        <div className="song-stage">
+          <SongSelect plan={plan} />
+        </div>
+        {toggle}
+      </>
+    );
+  const numbers = ["score", "combo", "defaults"].includes(group);
+  const keys = choice.keys.filter((k) => hasItem(skin, k));
+  const digits = numbers ? numberKeys(skin, group) : [];
+  const other = keys.filter((k) => !digits.includes(k));
+  return (
+    <>
+      <div className="source-details">
+        {numbers && (
+          <div className="digit-grid">
+            {digits.map((key, i) => (
+              <div key={i}>
+                {key ? (
+                  <Picture plan={plan} item={key} />
+                ) : (
+                  <div className="picture">–</div>
+                )}
+                <small>{i}</small>
+              </div>
+            ))}
+          </div>
+        )}
+        {!numbers && !other.length && (
+          <p className="muted">no matching elements</p>
+        )}
+        <div className="source-grid">
+          {other.map((key) => (
+            <div key={key}>
+              {sound(key) ? (
+                player.button(plan, key, skin.id + key, label(key))
+              ) : (
+                <>
+                  <Picture plan={plan} item={key} />
+                  <small>{label(key)}</small>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+      {toggle}
+    </>
+  );
+}
+
 export function SourcePicker({
   choice,
   skins,
@@ -50,6 +139,9 @@ export function SourcePicker({
   const [search, filter] = useState("");
   const [error, report] = useState("");
   const player = usePlayer(report);
+  const [full, expand] = useState(!!choice.full);
+  const [candidate, inspect] = useState<number>();
+  const basePicker = choice.group === "base";
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -61,6 +153,15 @@ export function SourcePicker({
   const selected = sourceId(plan, keys, skins);
   const sources = skins.flatMap((skin) => {
     if (!skin.name.toLowerCase().includes(term)) return [];
+    if (basePicker)
+      return [
+        {
+          skin,
+          key: hasItem(skin, "image/hitcircle")
+            ? "image/hitcircle"
+            : skin.items.find((k) => !sound(k)),
+        },
+      ];
     if (
       choice.group === "hitcircle" &&
       !keys.some((k) => k.startsWith("image/") && hasItem(skin, k))
@@ -70,12 +171,20 @@ export function SourcePicker({
       focus && hasItem(skin, focus)
         ? focus
         : keys.find((k) => hasItem(skin, k));
-    return key ? [{ skin, key }] : [];
+    return key || choice.group === "hitsounds" ? [{ skin, key }] : [];
   });
+  const preview =
+    sources.find(({ skin }) => skin.id === (candidate ?? selected))?.skin ??
+    sources[0]?.skin;
+  function select(skin: Skin) {
+    if (!full) return choose(skin);
+    player.stop();
+    inspect(skin.id);
+  }
   return (
     <dialog
       ref={ref}
-      className="sources"
+      className={full ? "sources wide" : "sources"}
       aria-label={"source for " + name}
       onCancel={close}
       onClick={(e) => {
@@ -93,6 +202,17 @@ export function SourcePicker({
     >
       <div className="bar spread">
         <h2>{name}</h2>
+        {!basePicker && (
+          <button
+            className="box view-size"
+            onClick={() => {
+              player.stop();
+              expand(!full);
+            }}
+          >
+            {full ? "compact view" : "full view"}
+          </button>
+        )}
         <button aria-label="close" onClick={close}>
           <X />
         </button>
@@ -105,33 +225,70 @@ export function SourcePicker({
           value={search}
           onChange={(e) => filter(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && sources.length) choose(sources[0].skin);
+            if (e.key === "Enter" && sources.length) select(sources[0].skin);
           }}
         />
         <small>{sources.length}</small>
       </label>
-      <div className="source-list" key={term}>
-        {sources.map(({ skin, key }) => (
-          <div key={skin.id} className="source-option">
-            {sound(key) ? (
-              player.button(initial(skin), key, String(skin.id))
-            ) : (
-              <Picture mix item={key} plan={initial(skin)} thumb />
-            )}
-            <button onClick={() => choose(skin)}>
-              <span>{skin.name}</span>
-              {skin.id === plan.base && <small>base</small>}
-              {selected === skin.id && <Check size={15} />}
-            </button>
-          </div>
-        ))}
-        {!sources.length && <p className="muted">no matching skins</p>}
+      <div className="source-body">
+        <div className="source-list" key={term}>
+          {sources.map(({ skin, key }) => (
+            <div
+              key={skin.id}
+              className="source-option"
+              data-active={full && preview === skin}
+            >
+              {!key ? (
+                <span className="muted">–</span>
+              ) : sound(key) ? (
+                player.button(initial(skin), key, String(skin.id))
+              ) : (
+                <Picture mix item={key} plan={initial(skin)} thumb />
+              )}
+              <button onClick={() => select(skin)}>
+                <span>{skin.name}</span>
+                {choice.group === "hitsounds" && (
+                  <small>
+                    {keys.filter((k) => hasItem(skin, k)).length}/{keys.length}
+                  </small>
+                )}
+                {!basePicker && skin.id === plan.base && <small>base</small>}
+                {selected === skin.id && <Check size={15} />}
+              </button>
+            </div>
+          ))}
+          {!sources.length && <p className="muted">no matching skins</p>}
+        </div>
+        {full && preview && (
+          <section className="source-preview">
+            <h2>{preview.name}</h2>
+            <Details
+              key={preview.id}
+              skin={preview}
+              choice={choice}
+              player={player}
+            />
+          </section>
+        )}
       </div>
       {error && <p role="status">{error}</p>}
-      <button className="link" onClick={() => choose(null)}>
-        <RotateCcw size={14} />
-        reset source
-      </button>
+      {!basePicker && (
+        <div className="bar spread">
+          <button className="link" onClick={() => choose(null)}>
+            <RotateCcw size={14} />
+            reset source
+          </button>
+          {full && (
+            <button
+              className="solid"
+              disabled={!preview}
+              onClick={() => choose(preview)}
+            >
+              use skin <Check size={15} />
+            </button>
+          )}
+        </div>
+      )}
     </dialog>
   );
 }

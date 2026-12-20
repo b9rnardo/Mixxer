@@ -972,7 +972,7 @@ fn empty_media_do_not_block_archives_folders_or_batch_edits() -> Result<()> {
 }
 
 #[test]
-fn skips_empty_donors_but_reports_nonempty_decode_errors() -> Result<()> {
+fn omits_empty_sound_donors_but_reports_nonempty_decode_errors() -> Result<()> {
     let mut files = demo::generate(false)?.files;
     files.insert(
         "normal-hitnormal.wav".into(),
@@ -991,10 +991,8 @@ fn skips_empty_donors_but_reports_nonempty_decode_errors() -> Result<()> {
     };
     p.edits
         .insert("sound/normal-hitnormal".into(), edit.clone());
-    assert_eq!(
-        p.output(&lib, "mix")?["normal-hitnormal.wav"],
-        lib[0].files["normal-hitnormal.wav"]
-    );
+    assert!(!p.output(&lib, "mix")?.contains_key("normal-hitnormal.wav"));
+    assert!(lib[0].files.contains_key("normal-hitnormal.wav"));
     p.edits.insert("sound/broken".into(), edit);
     assert!(p.output(&lib, "mix").is_err());
     Ok(())
@@ -1427,5 +1425,89 @@ fn mixed_circle_thumbnail_uses_selected_layers_and_custom_digits() -> Result<()>
         thumbnail,
         circles::sample(&out, "default", pixels::rgb(&mix.recipe.combo)?)?
     );
+    Ok(())
+}
+
+#[test]
+fn song_select_uses_mixed_hd_and_omits_missing_controls() -> Result<()> {
+    let sd = pixels::encode(&image::RgbaImage::new(77, 90), false)?;
+    let hd = pixels::encode(&image::RgbaImage::new(154, 180), false)?;
+    let base = Skin::new(
+        Files::from([
+            ("selection-mods.png".into(), sd.clone().into()),
+            ("selection-random.png".into(), sd.clone().into()),
+            ("unrelated.png".into(), b"unused".to_vec().into()),
+        ]),
+        "base",
+    )?;
+    let donor = Skin::new(
+        Files::from([
+            ("selection-mods@2x.png".into(), hd.clone().into()),
+            ("menu-back-0.png".into(), sd.into()),
+        ]),
+        "donor",
+    )?;
+    let lib = [Arc::new(base), Arc::new(donor)];
+    let mut mix = plan("original");
+    for stem in ["selection-mods", "selection-random", "menu-back-0"] {
+        mix.edits.insert(
+            format!("image/{stem}"),
+            Edit {
+                source: Some(1),
+                removed: stem == "selection-random",
+                ..Default::default()
+            },
+        );
+    }
+    mix.ini
+        .insert("SongSelectActiveText".into(), "#11aabb".into());
+    let scene = mix.song_select(&lib)?;
+    assert_eq!(scene.sprites.len(), 2);
+    assert!(scene.sprites.contains_key("menu-back-0"));
+    assert_eq!(scene.sprites["selection-mods"].url, uri(&hd));
+    let json = serde_json::to_value(&scene)?;
+    assert_eq!(json["sprites"]["selection-mods"]["width"], 77.0);
+    assert_eq!(scene.config["SongSelectActiveText"], "#11aabb");
+    Ok(())
+}
+
+#[test]
+fn exporting_hitsounds_removes_every_missing_variant_only_in_the_mix() -> Result<()> {
+    let wav = audio::wav(&[0.1; 128], 44100, 1)?;
+    let base = Skin::new(
+        Files::from([
+            ("normal-hitnormal.wav".into(), wav.clone().into()),
+            ("normal-hitnormal.ogg".into(), b"old".to_vec().into()),
+            ("soft-hitclap.wav".into(), wav.clone().into()),
+            ("menuhit.wav".into(), wav.clone().into()),
+        ]),
+        "base",
+    )?;
+    let donor = Skin::new(
+        Files::from([("drum-hitfinish.wav".into(), wav.clone().into())]),
+        "donor",
+    )?;
+    let lib = [Arc::new(base), Arc::new(donor)];
+    let mut mix = plan("original");
+    for name in ["normal-hitnormal", "soft-hitclap", "drum-hitfinish"] {
+        mix.edits.insert(
+            format!("sound/{name}"),
+            Edit {
+                source: Some(1),
+                removed: name != "drum-hitfinish",
+                ..Default::default()
+            },
+        );
+    }
+    let dir = tempdir()?;
+    let path = dir.path().join("mix.osk");
+    mix.export(&lib, "mix", &path)?;
+    let files = skin::load(&path)?.files;
+    assert!(!files
+        .keys()
+        .any(|name| name.starts_with("normal-hitnormal.") || name.starts_with("soft-hitclap.")));
+    assert_eq!(*files["drum-hitfinish.wav"], wav);
+    assert_eq!(*files["menuhit.wav"], wav);
+    assert_eq!(lib[0].files.len(), 4);
     Ok(())
 }

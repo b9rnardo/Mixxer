@@ -50,6 +50,10 @@ it("restores 153 skin paths progressively and preserves the user's base until cl
     document.querySelectorAll<HTMLButtonElement>(".library button");
   expect(open).not.toHaveBeenCalled();
   expect(list()).toHaveLength(4);
+  expect(document.querySelector('.library [aria-pressed="true"]')).toBeNull();
+  expect(document.querySelector(".start")?.textContent).toContain(
+    "start a mix",
+  );
   expect(document.querySelector(".shell")?.hasAttribute("inert")).toBe(false);
   await act(async () => list()[1].click());
   await act(async () => next());

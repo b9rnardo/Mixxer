@@ -65,7 +65,7 @@ vi.mock("@tauri-apps/api/core", () => ({
           },
         ],
       };
-    if (method === "scene")
+    if (method === "scene" || method === "song_select")
       return {
         sprites: {},
         config: { Combo1: "#bb44ff", Combo2: "#00ca00" },
@@ -75,6 +75,12 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (method === "extras")
       return [
         { path: "old.psd", reason: "design source", review: false, bytes: 800 },
+        {
+          path: "extra/cover.png",
+          reason: "preview",
+          review: true,
+          bytes: 100,
+        },
         { path: "extra/alt.png", reason: "spare", review: true, bytes: 200 },
       ];
     if (method === "digit_sample")
@@ -95,7 +101,7 @@ vi.mock("@tauri-apps/api/core", () => ({
         "image/cursor",
         "sound/normal-hitnormal",
         "sound/normal-hitclap",
-        "sound/soft-hitnormal",
+        ...(id ? [] : ["sound/soft-hitnormal"]),
       ],
     }));
   },
@@ -189,7 +195,14 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   await click('[aria-label="hitcircle"] .disclosure');
   expect(get('[aria-label="source for default-1"]')).toBeNull();
   await click('[aria-label="defaults"] .disclosure');
-  await change("source for defaults category", "1");
+  await click('[aria-label="source for defaults category"]');
+  await click(".sources .view-size");
+  await click(".source-option:nth-child(2) button");
+  expect(document.querySelectorAll(".digit-grid > div")).toHaveLength(10);
+  expect(get('[aria-label="source for defaults category"]').textContent).toBe(
+    "base",
+  );
+  await click(".sources .solid");
   const current = (k: string) => {
     const control = get('[aria-label="source for ' + k + '"]');
     return control instanceof HTMLSelectElement
@@ -229,6 +242,15 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(current("normal-hitnormal")).toBe("1");
   await click('[aria-label="soft"] .disclosure');
   expect(current("soft-hitnormal")).toBe("0");
+  await click(".generated-link");
+  await click(".source-option:nth-child(2) button:last-child");
+  expect(current("soft-hitnormal")).toBe("");
+  expect(current("normal-hitclap")).toBe("1");
+  await click('[aria-label="undo"]');
+  expect(current("soft-hitnormal")).toBe("0");
+  await change("source for soft category", "1");
+  expect(current("soft-hitnormal")).toBe("");
+  await click('[aria-label="undo"]');
   await click("nav button:nth-child(3)");
   expectClosed();
   expect(document.querySelectorAll(".mix-section")).toHaveLength(3);
@@ -302,6 +324,14 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(document.querySelectorAll(".cleanup details[open]")).toHaveLength(0);
   await click(".cleanup button");
   expect(document.querySelectorAll(".cleanup input:checked").length).toBe(1);
+  await click(".review-all");
+  expect(document.querySelectorAll(".cleanup input:checked")).toHaveLength(3);
+  expect(document.querySelectorAll(".cleanup details[open]")).toHaveLength(0);
+  await click(".review-all");
+  expect(document.querySelectorAll(".cleanup input:checked")).toHaveLength(1);
+  await click('[aria-label="undo"]');
+  expect(document.querySelectorAll(".cleanup input:checked")).toHaveLength(3);
+  await click(".review-all");
   await click("nav button:nth-child(7)");
   await enter(".options .setting input", "my skin");
   await click(".config-head .modes button:nth-child(2)");
@@ -351,6 +381,13 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   await click(".viewer .modes:last-child button:last-child");
   expect(get('[aria-label="play"]')).toBeTruthy();
   expect(get('[aria-label="song select preview"]')).toBeNull();
+  await click(".song-toggle");
+  expect(
+    get('[aria-label="song select preview"]').getAttribute("viewBox"),
+  ).toBe("0 0 1280 720");
+  expect(get('[aria-label="gameplay preview"]')).toBeNull();
+  await click(".song-toggle");
+  expect(get('[aria-label="gameplay preview"]')).toBeTruthy();
   await click("nav button:nth-child(10)");
   expect((get(".review input") as HTMLInputElement).value).toBe("my skin");
   expect(document.body.textContent).toContain("missing only");
@@ -361,4 +398,26 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(document.body.textContent).not.toContain("extra/alt.png");
   expect(document.body.textContent).toContain("Arial-BoldMT");
   expect(document.body.textContent).toContain("#00ff00");
+});
+
+it("shows each number slot using the skin's configured font path", async () => {
+  const { numberKeys } = await import("./source");
+  const skin = {
+    id: 0,
+    name: "digits",
+    prefix: "numbers",
+    combo: "#ffffff",
+    count: 4,
+    items: ["digit/0", "digit/8", "image/font/score-0", "image/font/score-9"],
+    config: { ScorePrefix: "Font\\Score", ComboPrefix: "Numbers" },
+  };
+  const score = numberKeys(skin, "score");
+  expect(score).toHaveLength(10);
+  expect([score[0], score[1], score[9]]).toEqual([
+    "image/font/score-0",
+    undefined,
+    "image/font/score-9",
+  ]);
+  expect(numberKeys(skin, "combo")[8]).toBe("digit/8");
+  expect(numberKeys(skin, "defaults")[0]).toBe("digit/0");
 });

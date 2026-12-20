@@ -50,6 +50,7 @@ const settings: Record<string, string[]> = {
     "SpinnerFrequencyModulate",
     "SpinnerBackground",
   ],
+  "song select": ["SongSelectActiveText", "SongSelectInactiveText"],
   score: ["ScoreOverlap", "ScorePrefix"],
   combo: ["ComboOverlap", "ComboPrefix", "ComboBurstRandom"],
   hitsounds: ["LayeredHitSounds"],

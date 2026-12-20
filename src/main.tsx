@@ -32,7 +32,13 @@ import {
   number,
   describe,
 } from "./model";
-import { catalog, filterSections, hasItem, matches } from "./categories";
+import {
+  catalog,
+  category,
+  filterSections,
+  hasItem,
+  matches,
+} from "./categories";
 import { SourceButton, SourcePicker, type SourceChoice } from "./source";
 import { groupKeys, mixSource, unitKeys } from "./mix";
 import { Category } from "./category";
@@ -40,6 +46,7 @@ import { Titlebar, win } from "./window";
 import { Picture, Circles, usePlayer } from "./media";
 
 import { Extras, Config } from "./settings";
+import { SongSelect } from "./song-select";
 import { Viewer, type PreviewSession } from "./viewer";
 import { HueShift, Range } from "./color";
 import { Generator, Cleanup } from "./tools";
@@ -101,7 +108,13 @@ function Confirm({ p, close }: { p: Prompt; close: () => void }) {
     </dialog>
   );
 }
-function Start({ demo }: { demo: () => void }) {
+function Start({
+  demo,
+  children,
+}: {
+  demo: () => void;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="start">
       <div className="scene">
@@ -183,14 +196,16 @@ function Start({ demo }: { demo: () => void }) {
           <path d="M191 76L181 93L201 88Z" fill="#fff" />
         </svg>
       </div>
-      <div className="bar spread">
-        <div>
-          <h2>drop skins here</h2>
+      {children ?? (
+        <div className="bar spread">
+          <div>
+            <h2>drop skins here</h2>
+          </div>
+          <button className="link" onClick={demo}>
+            try two demo skins <ArrowRight />
+          </button>
         </div>
-        <button className="link" onClick={demo}>
-          try two demo skins <ArrowRight />
-        </button>
-      </div>
+      )}
     </div>
   );
 }
@@ -198,6 +213,8 @@ function App() {
   const previewSession = useRef<PreviewSession>({});
   const contextMenu = useRef<Menu | null>(null);
   const [skins, setSkins] = useState<Skin[]>([]);
+  const [started, setStarted] = useState(false);
+  const [song, setSong] = useState(false);
   const remembered = useMemo(savedFolders, []);
   const loading = useRef(false);
   const [importing, progress] = useState("");
@@ -206,7 +223,7 @@ function App() {
     [plans, history] = useState([initial()]),
     [index, seek] = useState(0);
   const plan = plans[index],
-    base = skins[plan.base],
+    base = skins[started ? plan.base : -1],
     edits = plan.edits;
   const name = plan.name,
     [query, search] = useState(""),
@@ -249,6 +266,8 @@ function App() {
     player.stop();
   }
   function start(s?: Skin) {
+    setStarted(!!s);
+    setSong(false);
     previewSession.current = {};
     history([initial(s)]);
     seek(0);
@@ -327,7 +346,7 @@ function App() {
     progress("importing skins…");
     notify("");
     const failures: string[] = [];
-    let needsBase = !base;
+    let firstBatch = !skins.length;
     try {
       const selection =
         files ??
@@ -353,9 +372,9 @@ function App() {
               failures.push("skipped " + batch.skipped.join(", "));
             if (!batch.skins.length) return;
             setSkins((previous) => [...previous, ...batch.skins]);
-            if (needsBase) {
-              start(batch.skins[0]);
-              needsBase = false;
+            if (firstBatch) {
+              if (batch.skins[0].origin !== "folder") start(batch.skins[0]);
+              firstBatch = false;
             }
             if (
               batch.skins.some((skin) => skin.origin === "folder") &&
@@ -379,7 +398,7 @@ function App() {
             for (let i = 0; i < children.length;) {
               progress(`importing ${i}/${children.length}`);
               // Show the first usable skin early, then amortize catalog updates.
-              const chunk = children.slice(i, i + (needsBase ? 4 : 24));
+              const chunk = children.slice(i, i + (firstBatch ? 4 : 24));
               append(
                 await invoke<Imported>("import_folders", { paths: chunk }),
               );
@@ -450,6 +469,7 @@ function App() {
     return () => window.removeEventListener("keydown", keyboard);
   }, [plans, busy, prompt, choice]);
   const sections = useMemo(() => {
+    if (!base) return [];
     return catalog(
       skins,
       page === 1 ? "hitsounds" : page === 2 ? "colors" : "mix",
@@ -461,8 +481,17 @@ function App() {
         ),
       }))
       .filter((section) => section.keys.length);
-  }, [skins, page, !!plan.defaults]);
+  }, [skins, base, page, !!plan.defaults]);
   const groups = sections.map((s) => s.name);
+  const hitKeys = useMemo(
+    () =>
+      page === 1
+        ? sections
+            .flatMap((s) => s.keys)
+            .filter((key) => category(key) === "hitsounds")
+        : [],
+    [page, sections],
+  );
   const filteredSections = filterSections(
     sections,
     filter,
@@ -479,6 +508,15 @@ function App() {
   const active = visible.includes(item)
     ? item
     : (filteredSections.find((s) => openNames.includes(s.name))?.keys[0] ?? "");
+  const sample =
+    page === 0 &&
+    !active &&
+    visible.find(
+      (k) =>
+        !sound(k) &&
+        !edits[k]?.removed &&
+        hasItem(skins[edits[k]?.source ?? plan.base], k),
+    );
   const display = (key: string) =>
     key.startsWith("digit/") ? base.prefix + "-" + key.slice(6) : label(key);
   const targets = selected.length ? selected : active ? [active] : [];
@@ -495,6 +533,12 @@ function App() {
     update(patch(plan, keys, change));
   const original = initial(before);
   function applySource(skin: Skin, keys: string[]) {
+    if (page === 1) {
+      player.stop();
+      update(mixSource(plan, base, skin, keys));
+      notify("");
+      return;
+    }
     const matching = matches(keys, skin);
     set({ source: skin.id }, matching);
     notify(
@@ -706,10 +750,12 @@ function App() {
           add files
         </button>
       ) : (
-        <button className="box" onClick={newSkin}>
-          <Plus />
-          new skin
-        </button>
+        !skins.length && (
+          <button className="box" onClick={newSkin}>
+            <Plus />
+            new skin
+          </button>
+        )
       )}
       <button className="solid" onClick={() => load()}>
         <FilePlus2 />
@@ -739,7 +785,7 @@ function App() {
           })
         }
       />
-      <div className="shell" inert={!!busy || (!!importing && !base)}>
+      <div className="shell" inert={!!busy || (!!importing && !skins.length)}>
         <aside>
           <nav>
             {pages.map((p, i) => (
@@ -765,7 +811,7 @@ function App() {
                 </>
               )}
             </div>
-            {!base ? (
+            {!skins.length ? (
               <p className="muted">no skins loaded</p>
             ) : (
               skins.map((s) => (
@@ -857,6 +903,14 @@ function App() {
                 </button>
               </div>
             )}
+            {page === 8 && base && (
+              <button
+                className="box song-toggle"
+                onClick={() => setSong(!song)}
+              >
+                {song ? "gameplay" : "song select"}
+              </button>
+            )}
             {imports}
           </div>
           {!base ? (
@@ -866,7 +920,28 @@ function App() {
                   add(await invoke<Skin[]>("demos")),
                 )
               }
-            />
+            >
+              {skins.length ? (
+                <div className="bar home-actions">
+                  <button
+                    className="solid"
+                    onClick={() =>
+                      pickSource({ name: "base skin", group: "base", keys: [] })
+                    }
+                  >
+                    start a mix <ArrowRight />
+                  </button>
+                  <button
+                    className="box"
+                    onClick={newSkin}
+                    disabled={!!importing}
+                  >
+                    <Plus />
+                    new skin
+                  </button>
+                </div>
+              ) : undefined}
+            </Start>
           ) : page === 0 && !sections.length && base.blank ? (
             <section className="blank-skin scroll">
               <label className="setting">
@@ -938,6 +1013,20 @@ function App() {
                     ))}
                   </select>
                 </div>
+                {hitKeys.length > 0 && (
+                  <button
+                    className="link generated-link"
+                    onClick={() =>
+                      pickSource({
+                        name: "all hitsounds",
+                        group: "hitsounds",
+                        keys: hitKeys,
+                      })
+                    }
+                  >
+                    replace all hitsounds
+                  </button>
+                )}
                 {plan.defaults && page !== 1 && (
                   <button
                     className="link generated-link"
@@ -1018,8 +1107,12 @@ function App() {
                               : undefined
                           }
                           onSource={(skin) => {
-                            if (skin) applySource(skin, keys);
-                            else set(null, keys);
+                            const scope =
+                              page === 1
+                                ? sections.find((s) => s.name === name)!.keys
+                                : keys;
+                            if (skin) applySource(skin, scope);
+                            else set(null, scope);
                             if (!selected.length) view(keys[0]);
                           }}
                         />
@@ -1159,6 +1252,21 @@ function App() {
                       </fieldset>
                     )}
                   </>
+                ) : sample ? (
+                  <>
+                    <h2>{display(sample)}</h2>
+                    <div className="mix-sample">
+                      <Picture mix item={sample} plan={plan} />
+                    </div>
+                    <button
+                      className="box wide"
+                      onClick={() =>
+                        pickSource({ ...unitChoice(sample), full: true })
+                      }
+                    >
+                      full view
+                    </button>
+                  </>
                 ) : (
                   <p className="muted">no selection</p>
                 )}
@@ -1181,7 +1289,17 @@ function App() {
           ) : page === 7 ? (
             <Extras plan={plan} update={update} />
           ) : page === 8 ? (
-            <Viewer base={base} plan={plan} session={previewSession.current} />
+            song ? (
+              <div className="song-stage">
+                <SongSelect plan={plan} />
+              </div>
+            ) : (
+              <Viewer
+                base={base}
+                plan={plan}
+                session={previewSession.current}
+              />
+            )
           ) : (
             <section className="scroll review">
               <div className="bar">
@@ -1312,7 +1430,7 @@ function App() {
           {base ? "drop skins or files" : "drop .osk files or folders"}
         </div>
       )}
-      {(busy || (importing && !base)) && (
+      {(busy || (importing && !skins.length)) && (
         <div className="veil" role="status">
           {busy || importing}
         </div>
@@ -1334,6 +1452,11 @@ function App() {
           close={() => pickSource(undefined)}
           choose={(skin) => {
             player.stop();
+            if (choice.group === "base") {
+              pickSource(undefined);
+              if (skin) start(skin);
+              return;
+            }
             const { keys, group, focus } = choice;
             update(mixSource(plan, base, skin, keys, group));
             const shown = skin ?? base;

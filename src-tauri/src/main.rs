@@ -122,6 +122,29 @@ impl Plan {
         }
         Ok(result)
     }
+    // Only read layers used by this screen, even for very large folder skins.
+    fn song_select(&self, lib: &[Arc<Skin>]) -> Result<viewer::Scene> {
+        let base = self.base(lib)?;
+        let mut files = Files::new();
+        if let Some(ini) = base.files.get("skin.ini") {
+            files.insert("skin.ini".into(), ini.clone());
+        }
+        for stem in viewer::SONG_LAYERS {
+            let key = format!("image/{stem}");
+            let edit = self.edits.get(&key);
+            if edit.is_some_and(|e| e.removed)
+                || (!base.items.contains_key(&key) && edit.and_then(|e| e.source).is_none())
+            {
+                continue;
+            }
+            files.extend(self.item(lib, &key)?);
+        }
+        for path in &self.excluded {
+            files.remove(path);
+        }
+        config::apply(&mut files, &self.ini)?;
+        viewer::song_select(&files)
+    }
     fn circle_sample(&self, lib: &[Arc<Skin>]) -> Result<image::RgbaImage> {
         let base = self.base(lib)?;
         let mut files = Files::new();
@@ -196,7 +219,10 @@ impl Plan {
                 let item = self
                     .item(lib, key)
                     .with_context(|| format!("Cannot process {key}"))?;
-                if item.is_empty() && edit.source.is_some_and(|id| id != self.base) {
+                if !key.starts_with("sound/")
+                    && item.is_empty()
+                    && edit.source.is_some_and(|id| id != self.base)
+                {
                     continue;
                 }
                 item
@@ -554,6 +580,11 @@ async fn scene(lib: State<'_, Library>, mut plan: Plan) -> Reply<viewer::Scene> 
     .await
 }
 #[tauri::command]
+async fn song_select(lib: State<'_, Library>, plan: Plan) -> Reply<viewer::Scene> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || plan.song_select(&lib)).await
+}
+#[tauri::command]
 async fn beatmap(id: u32) -> Reply<chart::Chart> {
     work(move || chart::read(id)).await
 }
@@ -600,6 +631,7 @@ fn main() {
             extras,
             export_folder,
             scene,
+            song_select,
             beatmap,
             measure,
             digit_sample

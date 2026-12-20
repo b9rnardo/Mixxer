@@ -393,6 +393,16 @@ export function Cleanup({ plan, update }: Props) {
   }, [plan.base]);
   if (!files) return <p>{error || "scanning files…"}</p>;
   const suggested = files.filter((f) => !f.review);
+  const review = files.filter((f) => f.review);
+  const allReviewed = review.every((f) => chosen.has(f.path));
+  function selectGroup(items: Extra[], select: boolean) {
+    const next = new Set(chosen);
+    for (const file of items) {
+      if (select) next.add(file.path);
+      else next.delete(file.path);
+    }
+    update({ ...plan, excluded: [...next] });
+  }
   const total = files.reduce(
     (n, f) => n + (chosen.has(f.path) ? f.bytes : 0),
     0,
@@ -405,9 +415,7 @@ export function Cleanup({ plan, update }: Props) {
           <button
             disabled={!suggested.length}
             className="link"
-            onClick={() =>
-              update({ ...plan, excluded: suggested.map((f) => f.path) })
-            }
+            onClick={() => selectGroup(suggested, true)}
           >
             select suggested
           </button>
@@ -422,7 +430,7 @@ export function Cleanup({ plan, update }: Props) {
       </div>
       <div className="scroll">
         {!files.length && <p>no extra files detected.</p>}
-        {[suggested, files.filter((f) => f.review)].map(
+        {[suggested, review].map(
           (items, i) =>
             items.length > 0 && (
               <details key={i}>
@@ -432,6 +440,17 @@ export function Cleanup({ plan, update }: Props) {
                     {items.filter((f) => chosen.has(f.path)).length}/
                     {items.length}
                   </span>
+                  {i === 1 && (
+                    <button
+                      className="link review-all"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        selectGroup(review, !allReviewed);
+                      }}
+                    >
+                      {allReviewed ? "deselect all" : "select all"}
+                    </button>
+                  )}
                 </summary>
                 {items.map((f) => (
                   <label key={f.path} className="extra">

@@ -157,3 +157,19 @@ it("separates unused variants and preserves configured gameplay paths", () => {
     [...skin.items].sort(),
   );
 });
+
+it("includes navigation controls in song select and separates actual mod icons", () => {
+  for (const stem of [
+    "menu-back",
+    "menu-back-0",
+    "selection-mode",
+    "selection-mods",
+    "selection-options",
+    "selection-random",
+    "menu-button-background",
+  ]) {
+    expect(category("image/" + stem)).toBe("song select");
+  }
+  expect(category("image/selection-mod-hardrock")).toBe("mods");
+  expect(category("image/backup/menu-back")).toBe("extra images");
+});

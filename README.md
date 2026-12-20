@@ -26,7 +26,7 @@ in **export**, choose **export all .osk** and pick a destination to save each lo
 
 ## make your first mix
 
-1. drop a couple of `.osk` files or skin folders into mixxer. the first skin becomes your base. if you don’t have any handy, click **try two demo skins**.
+1. drop a couple of `.osk` files or skin folders into mixxer. after opening a folder, choose **start a mix** to pick a base or **new skin** to start from scratch. reopening mixxer restores the folder list and leaves the base unselected. if you don’t have any handy, click **try two demo skins**.
 2. open **mix** and find **cursor**. pick another skin from the menu next to the category to swap the cursor and its trail together. if you’re using the demos, try the **sea glass** cursor on **violet hour**.
 3. open **preview** and switch between **original** and **edited**. playback stays at the same point so you can see the difference.
 4. in **export**, give your mix a name and choose **export .osk** or **save folder**. pick a new destination for the result.
@@ -47,13 +47,17 @@ categories start closed in **mix**, **hitsounds**, **colors** and **cleanup**. s
 
 in **mix**, click the source beside a category, search for a skin and choose it. **hitcircle** swaps the circle, overlay, numbers and their spacing. **cursor** includes the trail and middle. expand the group to change a single part such as `cursortrail` or use **defaults** to change just the numbers. generated digits stay active until you restore the skin digits.
 
+choose **full view** to compare skins before applying one with **use skin**. score, combo and defaults show zero through nine. song select shows a sample map with the skin’s menu graphics. **all images** shows the individual files. the sample uses the first frame of animated back buttons and approximates missing graphics.
+
 choosing a group replaces the entire set, even during a search. if the new skin has no overlay or a shorter animation, the old layers or extra frames are left out of your mix. changing one frame’s source switches the animation together in both resolutions. use **reset source** to return to the base, or undo to restore your previous mix.
 
 - check several items and use **choose source** to change the selection. **mixed** means the group uses more than one skin.
 - **extra images** and **extra sounds** keep alternate files separate from the main elements. paths used by custom number sets and mania images in `skin.ini` stay in their respective groups.
-- in **colors** and **hitsounds**, source changes apply to matching items. **reset color** keeps your choice of source.
+- in **colors**, source changes apply to matching items. **reset color** keeps your choice of source.
 
 ### adjust hitsounds
+
+use **replace all hitsounds** to take the selected skin’s full hitsound set. missing sounds are omitted from the mix. interface sounds and the original folders stay untouched. choosing a source for a sound group replaces just that group.
 
 in **hitsounds**, you can lower the pitch of a clap without slowing it down, then switch between the original and edited clips to hear the difference. pitch is in semitones and speed is a percentage of the original tempo. both controls work on individual sounds or whole categories.
 
@@ -93,11 +97,13 @@ playback starts at the first kiai section with playable objects. on maps without
 
 preview starts muted. use the speaker button or drag the volume slider from 0 to 100%. switching maps keeps your volume and pause settings. preview volume only affects playback in mixxer.
 
+in **preview**, choose **song select** to see the edited menu and **gameplay** to return to the map. song select is experimental. fonts and fallback graphics can differ from osu!stable.
+
 the [15 preview maps](#preview-beatmaps) work offline. mixxer includes only the compressed `.osu` files, so you’ll hear your skin’s hitsounds without the song or custom map samples. maps never go into your exported skin.
 
 ### clean up before exporting
 
-in **cleanup**, check the files you want to leave out. **select suggested** picks out common extras like design files, fonts, archives and shortcuts. review the list before exporting, especially if your skin uses custom folders or filenames.
+in **cleanup**, check the files you want to leave out. **select all** and **deselect all** beside **review manually** affect only that group. **select suggested** picks out common extras like design files, fonts, archives and shortcuts. review the list before exporting, especially if your skin uses custom folders or filenames.
 
 in **extras**, choose **missing only** to fill gaps in the sd files or **replace sd** to rebuild them all from `@2x.png` images. both options keep the hd originals. **optimize png** uses lossless compression and keeps a new file only if it’s smaller.
 
@@ -220,6 +226,8 @@ the digit editor and settings panel take cues from the [osu! hitcircle generator
 mixxer’s editor and demo skins are original. ibm plex mono comes from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
 
 ### skinning references
+
+the song select prototype uses the [osu!stable interface reference](https://osu.ppy.sh/wiki/en/client/interface#song-select) and [skin layout notes](https://osu.ppy.sh/wiki/en/skinning/interface). the [community stable remake](https://github.com/amarillonl/osu-stable-remake) provided a second reference for control positions and spacing.
 
 - the osu! wiki on [skin.ini](https://osu.ppy.sh/wiki/en/skinning/skin.ini) and [font overlap](https://osu.ppy.sh/wiki/en/skinning/skin.ini#%5bfonts%5d)
 - skinship’s [insta-fade guide](https://skinship.xyz/guides/insta_fade_hc) and [triple stacking tutorial](https://skinship.redo.ac/tutorial/standard#triple-stacking)

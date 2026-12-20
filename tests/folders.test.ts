@@ -62,6 +62,10 @@ it("loads one collection, reveals the selected source, and exports original fold
   );
   expect(invoke).toHaveBeenCalledWith("import_skin", { path: "/osu/Skins" });
   expect(document.querySelectorAll(".library button")).toHaveLength(2);
+  expect(get('.library [aria-pressed="true"]')).toBeNull();
+  await click(".start .solid");
+  expect(get(".source-option small")).toBeNull();
+  await click(".source-option button");
   await click('[aria-label="cursor"] .disclosure');
   expect(JSON.parse(localStorage.getItem("mixxer.folders.v1")!)).toEqual([
     "/osu/Skins",
