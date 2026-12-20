@@ -65,6 +65,7 @@ it("loads one collection, reveals the selected source, and exports original fold
           combo: "#ffffff",
         })),
       };
+    if (method === "song_select") return { sprites: {}, config: {} };
     if (method === "export_originals") return [];
     if (method !== "reveal_element") throw new Error(method);
   });
@@ -110,8 +111,21 @@ it("loads one collection, reveals the selected source, and exports original fold
   expect(get('[aria-label="source for hit0"]').textContent).toBe("red");
   await click('[aria-label="gameplay"] .disclosure');
   await click('[aria-label="song select"] .disclosure');
+  const roll = vi.spyOn(Math, "random").mockReturnValue(0.00999);
   await click('[aria-label="source for carousel category"]');
+  const profile = () => get('.song-stage [aria-label="song select preview"]');
+  expect(profile().textContent).toContain("IMGI_Plays");
+  expect(profile().textContent).toContain("Performance: 0pp");
+  expect(profile().textContent).not.toContain("#22171");
+  expect(profile().querySelector('image[x="590"]')).toBeTruthy();
+  roll.mockReturnValue(0.01);
   await click(".source-option:nth-child(2) button");
+  expect(profile().textContent).toContain("IMGI_Plays");
+  await click(".song-parts");
+  await click(".song-parts");
+  expect(profile().textContent).not.toContain("IMGI_Plays");
+  expect(profile().textContent).toContain("#22171");
+  roll.mockRestore();
   await click(".sources .solid");
   await click('[aria-label="carousel"] .disclosure');
   expect(get('[aria-label="source for star2"]').textContent).toBe("not in mix");

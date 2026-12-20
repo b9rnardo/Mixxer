@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Plan } from "./model";
 import type { Scene, Sprite } from "./gameplay";
+import guestAvatar from "./assets/imgi-plays.jpeg";
 import silverSS from "./assets/ranking-xh-small.png";
 
 // Coordinates measured on the 1280 x 720 stable song-select reference.
@@ -228,7 +229,7 @@ function BackButton({ frames, rate }: { frames: Sprite[]; rate: number }) {
   const frame = frames[index] ?? frames[0];
   return <Art sprite={frame} x={0} y={720 - frame.height * scale} />;
 }
-function StableMenu({ sprites: s, config }: Scene) {
+function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
   const back = Object.keys(s)
     .filter((k) => /^menu-back-\d+$/.test(k))
     .sort((a, b) => Number(a.slice(10)) - Number(b.slice(10)))
@@ -637,24 +638,30 @@ function StableMenu({ sprites: s, config }: Scene) {
           </text>
         </g>
       )}
-      <svg x="590" y="649" width="70" height="70" viewBox="368 110 490 490">
-        <use href="#ss-land" />
-      </svg>
+      {guest ? (
+        <image href={guestAvatar} x="590" y="649" width="70" height="70" />
+      ) : (
+        <svg x="590" y="649" width="70" height="70" viewBox="368 110 490 490">
+          <use href="#ss-land" />
+        </svg>
+      )}
       <text x="665" y="662" fontSize="17">
-        hikari
+        {guest ? "IMGI_Plays" : "hikari"}
       </text>
       <text x="665" y="680" fontSize="12">
-        Performance: 6,048pp
+        Performance: {guest ? "0" : "6,048"}pp
       </text>
       <text x="665" y="695" fontSize="12">
-        Accuracy: 98.48%
+        Accuracy: {guest ? "0.00" : "98.48"}%
       </text>
       <text x="665" y="711" fontSize="11">
-        Lv100
+        Lv{guest ? 1 : 100}
       </text>
-      <text x="747" y="702" opacity=".16" fontSize="38">
-        #22171
-      </text>
+      {!guest && (
+        <text x="747" y="702" opacity=".16" fontSize="38">
+          #22171
+        </text>
+      )}
       <rect
         x="705"
         y="710"
@@ -664,7 +671,7 @@ function StableMenu({ sprites: s, config }: Scene) {
         fill="#222"
         stroke="#666"
       />
-      <rect x="706" y="711" width="20" height="6" fill="#d6b542" />
+      {!guest && <rect x="706" y="711" width="20" height="6" fill="#d6b542" />}
       <circle cx="1220" cy="675" r="116" fill="white" opacity=".035" />
       <circle
         cx="1220"
@@ -690,6 +697,8 @@ function StableMenu({ sprites: s, config }: Scene) {
 }
 
 export function SongSelect({ plan }: { plan: Plan }) {
+  // Roll once per opening, including when comparing several skins in full view.
+  const [guest] = useState(() => Math.random() < 0.01);
   const [scene, setScene] = useState<Scene>();
   const [failure, fail] = useState("");
   useEffect(() => {
@@ -709,7 +718,7 @@ export function SongSelect({ plan }: { plan: Plan }) {
     };
   }, [plan]);
   return scene ? (
-    <StableMenu {...scene} />
+    <StableMenu {...scene} guest={guest} />
   ) : (
     <p role="status">{failure || "loading…"}</p>
   );

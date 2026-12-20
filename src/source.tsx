@@ -76,23 +76,47 @@ function Details({
   const plan = useMemo(() => initial(skin), [skin]);
   const group =
     choice.group ?? skin.groups?.[choice.keys[0]] ?? category(choice.keys[0]);
-  const [page, setPage] = useState(0);
   const [parts, showParts] = useState(false);
   const song = group === "song select" && choice.keys.length > 1;
-  const toggle = song && (
-    <button className="link song-parts" onClick={() => showParts(!parts)}>
-      {parts ? "song select" : "all images"}
-    </button>
-  );
-  if (song && !parts)
-    return (
-      <>
+  return (
+    <>
+      {song && !parts ? (
         <div className="song-stage">
           <SongSelect plan={plan} />
         </div>
-        {toggle}
-      </>
-    );
+      ) : (
+        <SourceFiles
+          key={skin.id}
+          skin={skin}
+          plan={plan}
+          choice={choice}
+          group={group}
+          player={player}
+        />
+      )}
+      {song && (
+        <button className="link song-parts" onClick={() => showParts(!parts)}>
+          {parts ? "song select" : "all images"}
+        </button>
+      )}
+    </>
+  );
+}
+
+function SourceFiles({
+  skin,
+  plan,
+  choice,
+  group,
+  player,
+}: {
+  skin: Skin;
+  plan: Plan;
+  choice: SourceChoice;
+  group: string;
+  player: ReturnType<typeof usePlayer>;
+}) {
+  const [page, setPage] = useState(0);
   const numbers = [
     "score",
     "combo",
@@ -169,7 +193,6 @@ function Details({
           </button>
         </div>
       )}
-      {toggle}
     </>
   );
 }
@@ -320,12 +343,7 @@ export function SourcePicker({
         {full && preview && (
           <section className="source-preview">
             <h2>{preview.name}</h2>
-            <Details
-              key={preview.id}
-              skin={preview}
-              choice={choice}
-              player={player}
-            />
+            <Details skin={preview} choice={choice} player={player} />
           </section>
         )}
       </div>
