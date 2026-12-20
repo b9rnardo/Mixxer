@@ -1,4 +1,5 @@
 export type Skin = {
+  origin?: "folder" | "archive" | "files" | null;
   blank?: boolean;
   name: string;
   id: number;

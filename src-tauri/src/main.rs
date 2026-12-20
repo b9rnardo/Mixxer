@@ -95,7 +95,7 @@ impl Plan {
             } else {
                 p.clone()
             };
-            let mut data = source.files[p].clone();
+            let mut data = source.read(p)?;
             if key.starts_with("sound/") {
                 if e.audio() {
                     let Some(clip) =
@@ -130,7 +130,7 @@ impl Plan {
                 let mut n = 1;
                 loop {
                     let prefix = format!("mixxer/digits{n}");
-                    if !base.files.keys().any(|k| k.starts_with(&prefix)) {
+                    if !base.has_prefix(&prefix) {
                         return prefix;
                     }
                     n += 1;
@@ -141,7 +141,15 @@ impl Plan {
     }
     fn assemble(&self, lib: &[Arc<Skin>], preview: bool) -> Result<Files> {
         let base = self.base(lib)?;
-        let mut files = base.files.clone();
+        let mut files = base.snapshot()?;
+        let allowed = if self.excluded.is_empty() {
+            Default::default()
+        } else {
+            cleanup::candidates(&files)
+                .into_iter()
+                .map(|e| e.path)
+                .collect::<std::collections::BTreeSet<_>>()
+        };
         for key in self.edits.keys() {
             if self.defaults.is_some() && key.starts_with("digit/") {
                 continue;
@@ -167,15 +175,9 @@ impl Plan {
             }
             files.extend(replacement);
         }
-        if !self.excluded.is_empty() {
-            let allowed = cleanup::candidates(&base.files)
-                .into_iter()
-                .map(|e| e.path)
-                .collect::<std::collections::BTreeSet<_>>();
-            for path in &self.excluded {
-                ensure!(allowed.contains(path), "This file is protected: {path}");
-                files.remove(path);
-            }
+        for path in &self.excluded {
+            ensure!(allowed.contains(path), "This file is protected: {path}");
+            files.remove(path);
         }
         config::apply(&mut files, &self.ini)?;
         let prefix = self.digit_prefix(base);
@@ -230,10 +232,50 @@ async fn import_elements(lib: State<'_, Library>, paths: Vec<String>) -> Reply<S
     let skin = work(move || skin::load_elements(&paths)).await?;
     Ok(store_skin(&lib, skin))
 }
+#[derive(serde::Serialize)]
+struct Imported {
+    skins: Vec<Summary>,
+    skipped: Vec<String>,
+}
 #[tauri::command]
-async fn import_skin(lib: State<'_, Library>, path: String) -> Reply<Summary> {
-    let skin = work(move || skin::load(Path::new(&path))).await?;
-    Ok(store_skin(&lib, skin))
+async fn import_skin(lib: State<'_, Library>, path: String) -> Reply<Imported> {
+    let (skins, skipped) = work(move || skin::import(Path::new(&path))).await?;
+    Ok(Imported {
+        skins: skins.into_iter().map(|s| store_skin(&lib, s)).collect(),
+        skipped,
+    })
+}
+#[tauri::command]
+async fn reveal_element(lib: State<'_, Library>, source: usize, key: String) -> Reply<()> {
+    let skin = lib
+        .0
+        .lock()
+        .unwrap()
+        .get(source)
+        .cloned()
+        .ok_or("Unknown skin.")?;
+    work(move || {
+        tauri_plugin_opener::reveal_items_in_dir(skin.original_paths(&key)?)
+            .context("Cannot show source file.")?;
+        Ok(())
+    })
+    .await
+}
+#[tauri::command]
+async fn export_originals(lib: State<'_, Library>, path: String) -> Reply<Vec<String>> {
+    let skins = lib.0.lock().unwrap().clone();
+    work(move || {
+        let destination = Path::new(&path);
+        ensure!(destination.is_dir(), "Choose a destination folder.");
+        let mut failures = Vec::new();
+        for skin in skins.iter().filter(|s| s.folder.is_some()) {
+            if let Err(e) = skin.export_original(destination) {
+                failures.push(format!("{} · {e}", skin.name));
+            }
+        }
+        Ok(failures)
+    })
+    .await
 }
 #[tauri::command]
 async fn demos(lib: State<'_, Library>) -> Reply<Vec<Summary>> {
@@ -340,7 +382,7 @@ async fn extras(lib: State<'_, Library>, base: usize) -> Reply<Vec<cleanup::Extr
         .get(base)
         .cloned()
         .ok_or("Choose a skin.")?;
-    work(move || Ok(cleanup::candidates(&skin.files))).await
+    work(move || Ok(cleanup::candidates(&skin.snapshot()?))).await
 }
 #[tauri::command]
 async fn export_folder(
@@ -423,6 +465,8 @@ fn main() {
             new_skin,
             import_elements,
             import_skin,
+            reveal_element,
+            export_originals,
             demos,
             clear,
             main_color,

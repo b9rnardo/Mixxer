@@ -12,6 +12,14 @@ On Windows, run the installer. On Mac, unpack the archive and move Mixxer to App
 
 Each time you open Mixxer, it checks GitHub Releases in the background. When a newer build is available for your platform, **update to** appears in the title bar with the version number. Export any work you want to keep before confirming **update and restart**. You can cancel and keep editing. If you’re offline, Mixxer skips the check until the next launch.
 
+## Open your osu! Skins folder
+
+Click **open folder** and select the `Skins` directory inside osu!. Each skin appears under its folder name, even if two skins have the same name in `skin.ini`. You can also open a single skin folder. Mixxer reads files from disk as needed, so keep the folders in place while editing.
+
+Right-click an element in **mix**, **hitsounds** or **colors** and choose **Show in folder**. Mixxer selects the original files in Finder or File Explorer, including both resolutions when available. If you switched the source, the menu follows that skin. **Show .osk in folder** selects the source archive for packaged skins.
+
+In **export**, choose **export all .osk** and pick a destination to save each loaded skin folder as a separate archive. Mixxer adds a number to existing filenames and keeps your current edits separate. Use **export .osk** for the edited mix.
+
 ## Make your first mix
 
 1. Drop a couple of `.osk` files or skin folders into Mixxer. The first skin becomes your base. If you don’t have any handy, click **try two demo skins**.

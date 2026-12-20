@@ -2,9 +2,9 @@ use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
 use std::{
     collections::BTreeMap,
-    fs::File,
+    fs::{self, File},
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
@@ -12,6 +12,9 @@ use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 pub type Files = BTreeMap<String, Arc<Vec<u8>>>;
 pub struct Skin {
     pub files: Files,
+    pub folder: Option<PathBuf>,
+    originals: BTreeMap<String, PathBuf>,
+    archive: Option<PathBuf>,
     colors: Mutex<BTreeMap<String, Option<[u8; 3]>>>,
     pub items: BTreeMap<String, Vec<String>>,
     pub prefix: String,
@@ -26,6 +29,7 @@ pub struct Summary {
     pub combo: String,
     pub prefix: String,
     pub count: usize,
+    pub origin: Option<&'static str>,
     pub config: crate::config::Fields,
 }
 pub fn ini(files: &Files) -> String {
@@ -123,7 +127,14 @@ impl Skin {
             "untitled",
         )
     }
-    pub fn new(mut files: Files, fallback: &str) -> Result<Self> {
+    pub fn new(files: Files, fallback: &str) -> Result<Self> {
+        Self::indexed(files, fallback, BTreeMap::new())
+    }
+    fn indexed(
+        mut files: Files,
+        fallback: &str,
+        mut originals: BTreeMap<String, PathBuf>,
+    ) -> Result<Self> {
         let config = ini(&files);
         let prefix =
             normalize(&value(&config, "HitCirclePrefix").unwrap_or_else(|| "default".into()));
@@ -145,15 +156,33 @@ impl Skin {
             variants.push(path.clone());
             true
         });
+        // Folder images stay on disk. Only audio and empty files need content
+        // checks during indexing, alongside the configuration.
+        originals.retain(|path, _| {
+            if files.contains_key(path) {
+                return true;
+            }
+            if let Some(k) = key(path, &prefix) {
+                if k.starts_with("sound/") {
+                    return false;
+                }
+                items.entry(k).or_default().push(path.clone());
+            }
+            true
+        });
         ensure!(
             items.values().any(|paths| !paths.is_empty())
                 || (files.len() == 1
+                    && originals.len() <= 1
                     && config
                         .lines()
                         .any(|line| line.trim().eq_ignore_ascii_case("[General]"))),
             "No supported skin images or sounds found."
         );
         Ok(Self {
+            folder: None,
+            originals,
+            archive: None,
             colors: Mutex::default(),
             files,
             items,
@@ -161,6 +190,78 @@ impl Skin {
             name,
             combo,
         })
+    }
+    pub fn read(&self, name: &str) -> Result<Arc<Vec<u8>>> {
+        if let Some(bytes) = self.files.get(name) {
+            return Ok(bytes.clone());
+        }
+        let path = self.originals.get(name).context("Missing file.")?;
+        let root = self.folder.as_ref().context("Missing skin folder.")?;
+        ensure!(
+            path.canonicalize()?.starts_with(root) && path.is_file(),
+            "Invalid skin file."
+        );
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(FILE_LIMIT + 1)
+            .read_to_end(&mut bytes)?;
+        ensure!(
+            bytes.len() as u64 <= FILE_LIMIT,
+            "Skin file exceeds import limits."
+        );
+        Ok(bytes.into())
+    }
+    pub fn snapshot(&self) -> Result<Files> {
+        if self.folder.is_none() {
+            return Ok(self.files.clone());
+        }
+        let mut files = Files::new();
+        let mut total = 0;
+        for name in self.originals.keys() {
+            let bytes = self
+                .read(name)
+                .with_context(|| format!("Cannot load {name}"))?;
+            total += bytes.len() as u64;
+            ensure!(total <= SKIN_LIMIT, "Skin exceeds import limits.");
+            files.insert(name.clone(), bytes);
+        }
+        Ok(files)
+    }
+    pub fn export_original(&self, destination: &Path) -> Result<()> {
+        let folder = self.folder.as_ref().context("Missing skin folder.")?;
+        let name = folder
+            .file_name()
+            .context("Invalid folder name.")?
+            .to_string_lossy();
+        let mut output = destination.join(format!("{name}.osk"));
+        let mut suffix = 2;
+        while output.try_exists()? {
+            output = destination.join(format!("{name} ({suffix}).osk"));
+            suffix += 1;
+        }
+        save(&self.snapshot()?, &output)
+    }
+    pub fn original_paths(&self, key: &str) -> Result<Vec<&PathBuf>> {
+        let names = self.items.get(key).context("Unknown element.")?;
+        let paths = if let Some(path) = &self.archive {
+            vec![path]
+        } else {
+            names
+                .iter()
+                .filter_map(|name| self.originals.get(name))
+                .collect()
+        };
+        ensure!(
+            !paths.is_empty() && paths.iter().all(|p| p.is_file()),
+            "Source file not found."
+        );
+        Ok(paths)
+    }
+    pub fn has_prefix(&self, prefix: &str) -> bool {
+        self.files
+            .keys()
+            .chain(self.originals.keys())
+            .any(|k| k.starts_with(prefix))
     }
     // Use one reference for the whole element, even when downsampling
     // changed which hue is most common in the SD copy.
@@ -172,7 +273,7 @@ impl Skin {
         let mut color = None;
         for hd in [true, false] {
             for path in paths.iter().filter(|p| p.contains("@2x.") == hd) {
-                color = crate::recolor::dominant(&crate::pixels::read(&self.files[path])?);
+                color = crate::recolor::dominant(&crate::pixels::read(&self.read(path)?)?);
                 if color.is_some() {
                     break;
                 }
@@ -198,12 +299,22 @@ impl Skin {
                 .collect(),
             prefix: self.prefix.clone(),
             combo: format!("#{r:02x}{g:02x}{b:02x}"),
-            count: self.files.len(),
+            count: self.files.len().max(self.originals.len()),
+            origin: if self.folder.is_some() {
+                Some("folder")
+            } else if self.archive.is_some() {
+                Some("archive")
+            } else if !self.originals.is_empty() {
+                Some("files")
+            } else {
+                None
+            },
         }
     }
 }
+const FILE_LIMIT: u64 = 96 * 1024 * 1024;
+const SKIN_LIMIT: u64 = 512 * 1024 * 1024;
 fn add_file(files: &mut Files, total: &mut u64, name: &str, reader: &mut dyn Read) -> Result<()> {
-    let limit = 512 * 1024 * 1024;
     let name = normalize(name);
     ensure!(safe(&name), "Unsafe path in skin.");
     if name
@@ -214,11 +325,11 @@ fn add_file(files: &mut Files, total: &mut u64, name: &str, reader: &mut dyn Rea
     }
     let mut bytes = Vec::new();
     reader
-        .take((limit - *total).min(96 * 1024 * 1024) + 1)
+        .take((SKIN_LIMIT - *total).min(FILE_LIMIT) + 1)
         .read_to_end(&mut bytes)?;
     *total += bytes.len() as u64;
     ensure!(
-        bytes.len() <= 96 * 1024 * 1024 && *total <= limit && files.len() < 15000,
+        bytes.len() as u64 <= FILE_LIMIT && *total <= SKIN_LIMIT && files.len() < 15000,
         "Skin exceeds import limits."
     );
     ensure!(
@@ -230,6 +341,7 @@ fn add_file(files: &mut Files, total: &mut u64, name: &str, reader: &mut dyn Rea
 
 pub fn load_elements(paths: &[String]) -> Result<Skin> {
     let mut files = Files::new();
+    let mut originals = BTreeMap::new();
     let mut total = 0;
     for path in paths {
         let path = Path::new(path);
@@ -242,34 +354,143 @@ pub fn load_elements(paths: &[String]) -> Result<Skin> {
             "Choose image or sound files."
         );
         add_file(&mut files, &mut total, name, &mut File::open(path)?)?;
+        originals.insert(normalize(name), path.to_path_buf());
     }
-    Skin::new(files, "files")
+    let mut skin = Skin::new(files, "files")?;
+    skin.originals = originals;
+    Ok(skin)
+}
+
+fn folder(path: &Path) -> Result<Skin> {
+    let root = path.canonicalize()?;
+    let mut originals = BTreeMap::new();
+    let mut files = Files::new();
+    let mut total = 0;
+    for entry in walkdir::WalkDir::new(&root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| {
+            let name = e.file_name().to_string_lossy();
+            e.depth() == 0 || (!name.starts_with('.') && !name.eq_ignore_ascii_case("__macosx"))
+        })
+    {
+        let entry = entry?;
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let name = normalize(
+            entry
+                .path()
+                .strip_prefix(&root)?
+                .to_str()
+                .context("Invalid file name.")?,
+        );
+        ensure!(safe(&name), "Unsafe path in skin.");
+        let size = entry.metadata()?.len();
+        if size == 0
+            && (key(&name, "default").is_some()
+                || name.ends_with(".webp")
+                || name.ends_with(".gif"))
+        {
+            continue;
+        }
+        ensure!(
+            size <= FILE_LIMIT && total + size <= SKIN_LIMIT && originals.len() < 15000,
+            "Skin exceeds import limits."
+        );
+        ensure!(
+            originals
+                .insert(name.clone(), entry.path().to_owned())
+                .is_none(),
+            "Duplicate file names in skin."
+        );
+        if name == "skin.ini" || key(&name, "default").is_some_and(|k| k.starts_with("sound/")) {
+            add_file(
+                &mut files,
+                &mut total,
+                &name,
+                &mut File::open(entry.path())?,
+            )?;
+        } else {
+            total += size;
+        }
+    }
+    let label = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut skin = Skin::indexed(files, &label, originals)?;
+    skin.folder = Some(root);
+    skin.files.retain(|k, _| k == "skin.ini");
+    Ok(skin)
+}
+
+// Inspect only the immediate children. Sprite and font directories stay in their skin.
+fn is_skin(path: &Path) -> Result<bool> {
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let name = normalize(&entry.file_name().to_string_lossy());
+        if !name.starts_with('.')
+            && (name == "skin.ini" || key(&name, "default").is_some())
+            && entry.file_type()?.is_file()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn import(path: &Path) -> Result<(Vec<Skin>, Vec<String>)> {
+    if !path.is_dir() {
+        return Ok((vec![load(path)?], vec![]));
+    }
+    let collection = path
+        .file_name()
+        .is_some_and(|s| s.eq_ignore_ascii_case("skins"));
+    if !collection && is_skin(path)? {
+        return Ok((vec![folder(path)?], vec![]));
+    }
+    let mut children = Vec::new();
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if entry.file_type()?.is_dir()
+            && !name.to_string_lossy().starts_with('.')
+            && !name.eq_ignore_ascii_case("__macosx")
+        {
+            children.push(entry.path());
+        }
+    }
+    children.sort_by_cached_key(|p| p.to_string_lossy().to_lowercase());
+    let mut skins = Vec::new();
+    let mut skipped = Vec::new();
+    for child in children {
+        let name = child.file_name().unwrap().to_string_lossy().into_owned();
+        match is_skin(&child).and_then(|valid| {
+            if valid {
+                folder(&child).map(Some)
+            } else {
+                Ok(None)
+            }
+        }) {
+            Ok(Some(mut skin)) => {
+                skin.name = name;
+                skins.push(skin);
+            }
+            Ok(None) => (),
+            Err(_) => skipped.push(name),
+        }
+    }
+    ensure!(!skins.is_empty(), "No valid skin folders found.");
+    Ok((skins, skipped))
 }
 
 pub fn load(path: &Path) -> Result<Skin> {
-    let mut files = Files::new();
-    let mut total = 0u64;
     if path.is_dir() {
-        for entry in walkdir::WalkDir::new(path)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
-        {
-            let entry = entry?;
-            if entry.file_type().is_file() {
-                add_file(
-                    &mut files,
-                    &mut total,
-                    entry
-                        .path()
-                        .strip_prefix(path)?
-                        .to_str()
-                        .context("Invalid file name.")?,
-                    &mut File::open(entry.path())?,
-                )?
-            }
-        }
-    } else {
+        let mut skin = folder(path)?;
+        skin.files = skin.snapshot()?;
+        return Ok(skin);
+    }
+    let mut files = Files::new();
+    let mut total = 0;
+    {
         ensure!(
             path.extension()
                 .is_some_and(|s| s.eq_ignore_ascii_case("osk")),
@@ -302,10 +523,12 @@ pub fn load(path: &Path) -> Result<Skin> {
             }
         }
     }
-    Skin::new(
+    let mut skin = Skin::new(
         files,
         &path.file_stem().unwrap_or_default().to_string_lossy(),
-    )
+    )?;
+    skin.archive = Some(path.to_owned());
+    Ok(skin)
 }
 pub fn save(files: &Files, path: &Path) -> Result<()> {
     ensure!(

@@ -1,6 +1,6 @@
 [package]
 name = "mixxer"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 
 [build-dependencies]
@@ -28,6 +28,7 @@ rosu-map = "0.2.2"
 soundkit = "0.14.0"
 soundkit-gsm = "0.14.0"
 tauri-plugin-updater = "2"
+tauri-plugin-opener = "2"
 
 [profile.dev]
 debug = 0

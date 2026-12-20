@@ -569,6 +569,13 @@ input.hue::-webkit-slider-thumb {
 .review > .bar {
   align-items: end;
 }
+.review > .originals {
+  margin-top: 20px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  align-items: center;
+  font-size: 13px;
+}
 .review input {
   width: 100%;
   display: block;

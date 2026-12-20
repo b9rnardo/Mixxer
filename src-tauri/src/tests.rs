@@ -1170,3 +1170,104 @@ fn blank_skin_combines_loose_files_and_selected_donor_items() -> Result<()> {
     assert!(skin::load_elements(&[out.to_string_lossy().into_owned()]).is_err());
     Ok(())
 }
+
+#[test]
+fn skins_collection_keeps_origins_and_exports_separate_archives() -> Result<()> {
+    let tmp = tempdir()?;
+    let root = tmp.path().join("Skins");
+    let blue = root.join("Blue.2");
+    let red = root.join("red");
+    fs::create_dir_all(blue.join("Numbers"))?;
+    fs::create_dir_all(&red)?;
+    let config = b"[General]\nName: Same\n[Fonts]\nHitCirclePrefix: Numbers/Custom\n";
+    for dir in [&blue, &red] {
+        fs::write(dir.join("Skin.ini"), config)?;
+    }
+    fs::write(blue.join("Numbers/Custom-3.PNG"), b"digit")?;
+    fs::write(blue.join("Cursor.PNG"), b"blue")?;
+    fs::write(blue.join("Cursor@2x.png"), b"HD")?;
+    fs::write(blue.join("Empty.png"), [])?;
+    fs::write(red.join("cursor.png"), b"red")?;
+    fs::write(
+        red.join("normal-hitclap.wav"),
+        audio::wav(&[0.5; 500], 44100, 1)?,
+    )?;
+    fs::create_dir(root.join("unused"))?;
+    fs::create_dir(root.join(".hidden"))?;
+    fs::write(root.join(".hidden/cursor.png"), b"no")?;
+    fs::write(root.join("cover.png"), b"no")?;
+    fs::create_dir(root.join("broken"))?;
+    fs::write(root.join("broken/Skin.ini"), b"HitCirclePrefix: ../unsafe")?;
+
+    let (skins, skipped) = skin::import(&root)?;
+    assert_eq!(skipped, ["broken"]);
+    let lib: Vec<_> = skins.into_iter().map(Arc::new).collect();
+    assert_eq!(lib.len(), 2);
+    assert_eq!(lib[0].name, "Blue.2");
+    assert_eq!(lib[1].name, "red");
+    assert_eq!(lib[0].summary(0).origin, Some("folder"));
+    assert_eq!(lib[0].summary(0).count, 4);
+    assert!(!lib[0].files.contains_key("cursor.png"));
+    assert_eq!(
+        lib[0].original_paths("digit/3")?,
+        [&blue.join("Numbers/Custom-3.PNG").canonicalize()?]
+    );
+    assert_eq!(
+        lib[0].original_paths("image/cursor")?,
+        [
+            &blue.join("Cursor.PNG").canonicalize()?,
+            &blue.join("Cursor@2x.png").canonicalize()?
+        ]
+    );
+    assert_eq!(
+        lib[1].original_paths("sound/normal-hitclap")?,
+        [&red.join("normal-hitclap.wav").canonicalize()?]
+    );
+    assert!(lib[0].original_paths("../secret").is_err());
+    let mut mix = plan("original");
+    mix.edits.insert(
+        "image/cursor".into(),
+        Edit {
+            source: Some(1),
+            ..Default::default()
+        },
+    );
+    assert_eq!(mix.output(&lib, "Mix")?["cursor.png"].as_slice(), b"red");
+    let out = tempdir()?;
+    fs::write(out.path().join("Blue.2.osk"), b"preserved")?;
+    for skin in &lib {
+        skin.export_original(out.path())?;
+    }
+    assert_eq!(fs::read(out.path().join("Blue.2.osk"))?, b"preserved");
+    let archive = out.path().join("Blue.2 (2).osk");
+    let blue_saved = skin::load(&archive)?;
+    assert_eq!(blue_saved.files["cursor.png"].as_slice(), b"blue");
+    assert_eq!(blue_saved.files["skin.ini"].as_slice(), config);
+    assert!(blue_saved.files.contains_key("numbers/custom-3.png"));
+    assert_eq!(blue_saved.files.len(), 4);
+    assert_eq!(blue_saved.original_paths("image/cursor")?, [&archive]);
+    let red_saved = skin::load(&out.path().join("red.osk"))?;
+    assert_eq!(red_saved.files["cursor.png"].as_slice(), b"red");
+    assert!(!red_saved.files.contains_key("numbers/custom-3.png"));
+    fs::remove_file(red.join("cursor.png"))?;
+    assert!(lib[1].original_paths("image/cursor").is_err());
+    assert!(lib[1].export_original(out.path()).is_err());
+    Ok(())
+}
+
+#[test]
+fn standalone_folder_and_loose_elements_keep_original_paths() -> Result<()> {
+    let tmp = tempdir()?;
+    let file = tmp.path().join("Cursor.PNG");
+    fs::write(&file, b"cursor")?;
+    fs::create_dir(tmp.path().join("extras"))?;
+    fs::write(tmp.path().join("extras/file.png"), b"other")?;
+    let (skins, skipped) = skin::import(tmp.path())?;
+    assert_eq!(skins.len(), 1);
+    assert!(skipped.is_empty());
+    assert_eq!(skins[0].snapshot()?.len(), 2);
+    let loose = skin::load_elements(&[file.to_string_lossy().into_owned()])?;
+    assert_eq!(loose.original_paths("image/cursor")?, [&file]);
+    assert_eq!(loose.summary(0).origin, Some("files"));
+    Ok(())
+}

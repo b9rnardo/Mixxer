@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import type { Menu } from "@tauri-apps/api/menu";
+import { version } from "../package.json";
 import {
   FilePlus2,
   Plus,
@@ -55,6 +57,7 @@ const mediaExtensions = ["png", "jpg", "jpeg", "wav", "ogg", "mp3", "flac"];
 const filters = [{ name: "osu! skin", extensions: ["osk"] }];
 
 type Prompt = { message: string; confirm: string; action: () => void };
+type Imported = { skins: Skin[]; skipped: string[] };
 function Confirm({ p, close }: { p: Prompt; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -175,7 +178,9 @@ function Start({ demo }: { demo: () => void }) {
 }
 function App() {
   const previewSession = useRef<PreviewSession>({});
+  const contextMenu = useRef<Menu | null>(null);
   const [skins, setSkins] = useState<Skin[]>([]);
+  const folders = skins.filter((s) => s.origin === "folder").length;
   const [page, go] = useState(0),
     [plans, history] = useState([initial()]),
     [index, seek] = useState(0);
@@ -296,20 +301,29 @@ function App() {
       return;
     }
     void task("importing skins…", async () => {
-      const paths =
+      const selection =
         files ??
-        (await open({
-          directory: folder,
-          multiple: true,
-          filters: folder ? [] : filters,
-          title: folder ? "Choose skin folders" : "Import osu! skins",
-        }));
-      if (!paths) return;
+        (folder
+          ? await open({
+              directory: true,
+              multiple: false,
+              title: "Choose osu! Skins folder",
+            })
+          : await open({
+              multiple: true,
+              filters,
+              title: "Import osu! skins",
+            }));
+      if (!selection) return;
+      const paths = Array.isArray(selection) ? selection : [selection];
       const results: Skin[] = [],
         failures: string[] = [];
       for (const path of paths) {
         try {
-          results.push(await invoke<Skin>("import_skin", { path }));
+          const batch = await invoke<Imported>("import_skin", { path });
+          results.push(...batch.skins);
+          if (batch.skipped.length)
+            failures.push("skipped " + batch.skipped.join(", "));
         } catch (e) {
           failures.push(path.split(/[\\/]/).pop() + " · " + String(e));
         }
@@ -419,12 +433,43 @@ function App() {
             " elements. missing matches were skipped.",
     );
   }
+  async function showSourceMenu(source: Skin, key: string) {
+    try {
+      const { Menu } = await import("@tauri-apps/api/menu");
+      await contextMenu.current?.close();
+      const menu = await Menu.new({
+        items: [
+          {
+            text:
+              source.origin === "archive"
+                ? "Show .osk in folder"
+                : "Show in folder",
+            action: () =>
+              void invoke("reveal_element", { source: source.id, key }).catch(
+                (e) => notify(String(e)),
+              ),
+          },
+        ],
+      });
+      contextMenu.current = menu;
+      await menu.popup();
+    } catch (e) {
+      notify(String(e));
+    }
+  }
   function renderRow(k: string) {
     const s = skins[edits[k]?.source ?? plan.base],
       has = s.items.includes(k);
     const fallback = has ? s : skins.find((sk) => sk.items.includes(k))!;
     return (
-      <div key={k} className={"row " + (active === k ? "active" : "")}>
+      <div
+        key={k}
+        className={"row " + (active === k ? "active" : "")}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          if (fallback.origin) void showSourceMenu(fallback, k);
+        }}
+      >
         <input
           type="checkbox"
           aria-label={"select " + display(k)}
@@ -497,6 +542,22 @@ function App() {
         }
       />
     );
+  }
+  function exportOriginals() {
+    void task("exporting skins…", async () => {
+      const path = await open({
+        directory: true,
+        multiple: false,
+        title: "Export original skins",
+      });
+      if (!path) return;
+      const failed = await invoke<string[]>("export_originals", { path });
+      const count = folders - failed.length;
+      notify(
+        `exported ${count} of ${folders} skins` +
+          (failed.length ? " · " + failed.join(" / ") : ""),
+      );
+    });
   }
   function exportMix(folder = false) {
     void task(folder ? "writing folder…" : "writing .osk…", async () => {
@@ -628,7 +689,7 @@ function App() {
                 </button>
               </>
             ) : (
-              <span>v0.1.0</span>
+              <span>v{version}</span>
             )}
           </footer>
         </aside>
@@ -965,6 +1026,15 @@ function App() {
                   export .osk
                 </button>
               </div>
+              {folders > 0 && (
+                <div className="bar spread originals">
+                  <span>original folders · {folders}</span>
+                  <button className="box" onClick={exportOriginals}>
+                    <Download />
+                    export all .osk
+                  </button>
+                </div>
+              )}
               <div className="line">
                 <span>base</span>
                 <span>{base.name}</span>

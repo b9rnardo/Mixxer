@@ -35,6 +35,7 @@ jobs:
             src-tauri/target/release/build
             src-tauri/target/release/.fingerprint
           key: windows-2022-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-2022-
       - run: npm ci
       - run: python scripts/preview_map.py
       - run: npm run tauri build -- --bundles nsis
