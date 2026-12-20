@@ -454,7 +454,24 @@ async fn beatmap(id: u32) -> Reply<chart::Chart> {
     work(move || chart::read(id)).await
 }
 fn main() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(all(feature = "portable", windows, target_arch = "x86_64"))]
+    let (builder, context) = {
+        let mut context = context;
+        // Create the same main window with a profile relative to the executable.
+        context.config_mut().app.windows[0].create = false;
+        let builder = builder.setup(|app| {
+            let exe = std::env::current_exe()?;
+            let profile = exe.with_file_name("mixxer-data");
+            tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .data_directory(profile)
+                .build()?;
+            Ok(())
+        });
+        (builder, context)
+    };
+    builder
         .manage(Library::default())
         .manage(updates::Pending::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -482,6 +499,6 @@ fn main() {
             measure,
             digit_sample
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Unable to start Mixxer");
 }

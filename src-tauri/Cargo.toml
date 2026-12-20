@@ -6,7 +6,11 @@ edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+portable = ["dep:self-replace"]
+
 [dependencies]
+self-replace = { version = "1.5.1", optional = true }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
