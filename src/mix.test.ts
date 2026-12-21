@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { it, expect, vi } from "vitest";
 import { act } from "react";
+import { stable } from "./song-layout";
 import maps from "./preview-maps.json";
 import silverSS from "./assets/ranking-xh-small.png";
 const requests = vi.hoisted(() => vi.fn());
@@ -472,7 +473,15 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
     get('[aria-label="song select preview"]').getAttribute("viewBox"),
   ).toBe("0 0 1280 720");
   const board = get('[aria-label="song select preview"]');
-  const grades = Array.from(board.querySelectorAll("image")).filter(
+  const menuImages = Array.from(board.querySelectorAll("image"));
+  for (const texture of Object.values(stable)) {
+    expect(texture.url).toBeTruthy();
+    expect(
+      menuImages.some((image) => image.getAttribute("href") === texture.url),
+    ).toBe(true);
+  }
+  expect(board.querySelectorAll('use[href="#ss-cover"]')).toHaveLength(8);
+  const grades = menuImages.filter(
     (image) => image.getAttribute("href") === silverSS,
   );
   expect(grades).toHaveLength(8);

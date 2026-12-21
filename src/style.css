@@ -1243,9 +1243,6 @@ footer {
 .sources .link {
   align-self: center;
 }
-.song-stage text[font-weight="bold"] {
-  font-weight: 700;
-}
 .category .disclosure .thumb {
   flex: none;
   width: 29px;
@@ -1357,6 +1354,18 @@ footer {
   text-transform: none;
   font-family: "Mixxer Aller", Aller, Lato, sans-serif;
   font-weight: 400;
+}
+
+.song-stage text[font-weight="bold"] {
+  font-family: "Mixxer Menu Bold", "Mixxer Aller", Aller, Lato, sans-serif;
+  font-weight: 700;
+}
+.song-stage text[font-weight="300"] {
+  font-family: "Mixxer Menu Light", "Mixxer Aller", Aller, Lato, sans-serif;
+  font-weight: 300;
+}
+.song-stage .song-shadow {
+  text-shadow: 1px 1px 1px #000a;
 }
 
 .mix-section > .category:has([aria-expanded="true"]) {

@@ -4,43 +4,53 @@ import type { Plan } from "./model";
 import type { Scene, Sprite } from "./gameplay";
 import guestAvatar from "./assets/imgi-plays.jpeg";
 import silverSS from "./assets/ranking-xh-small.png";
+import {
+  cardPositions,
+  scale,
+  screen,
+  songLayout,
+  stable,
+  starLayout,
+} from "./song-layout";
 
-// Coordinates measured on the 1280 x 720 stable song-select reference.
-// SD skin textures use osu!'s 768-high space. The backend has already halved HD dimensions.
-const scale = 720 / 768;
+// Fictitious beatmaps, with two expanded difficulties in the active set.
 const rows = [
-  [821, 43, "orange", "Northern Lights", "Lumen // Atlas", "Another", 7],
-  [809, 115, "pink", "Colour Bloom", "Orchard // iris", "Collab", 5],
+  ["orange", "Rain", "Io // Mei", "", 0],
+  ["pink", "Colour Bloom", "Orchard // iris", "Collab", 5.28],
   [
-    721,
-    202,
     "blue",
     "Afterglow (Intro ver.)",
     "Moonlit Avenue // hikari",
     "Sora's Easy",
-    1,
+    1.25,
   ],
   [
-    707,
-    289,
     "white",
     "Afterglow (Intro ver.)",
     "Moonlit Avenue // hikari",
     "Normal",
-    2,
+    1.76,
   ],
-  [787, 376, "orange", "Summer Letters", "Suzu // Hello Sky", "", 0],
-  [798, 448, "orange", "Under a Paper Moon", "Kei // Nymph", "", 0],
-  [809, 520, "orange", "Under a Paper Moon", "Kei // JoJo", "", 0],
-  [820, 592, "orange", "Violet Hour", "Lumen // Aster", "", 0],
+  ["orange", "Summer Letters", "Suzu // Hello Sky", "", 0],
+  ["orange", "Under a Paper Moon", "Kei // Nymph", "", 0],
+  ["orange", "Under a Paper Moon", "Kei // JoJo", "", 0],
+  ["orange", "Violet Hour", "Lumen // Aster", "", 0],
 ] as const;
+const positions = cardPositions(
+  rows.map(([color]) => color === "blue" || color === "white"),
+  3,
+);
 const colors = {
-  orange: "#df721d",
-  blue: "#328cda",
-  pink: "#cb4286",
+  orange: "#e96800",
+  blue: "#0096ec",
+  pink: "#eb4999",
   white: "#ffffff",
-  red: "#eb1e46",
+  red: "#dc143c",
   black: "#000000",
+  highlight: "#646464",
+  back: "#ee3399",
+  user: "#0a1d4b",
+  level: "#fcb806",
 };
 const players = [
   "Aster",
@@ -53,10 +63,10 @@ const players = [
   "cerulean",
 ];
 const buttons = [
-  ["selection-mode", 210, 86.4, "Mode"],
-  ["selection-mods", 296.4, 72, "Mods"],
-  ["selection-random", 368.4, 72, "Random"],
-  ["selection-options", 440.4, 72, "Beatmap"],
+  ["selection-mode", 140],
+  ["selection-mods", 197.6],
+  ["selection-random", 245.6],
+  ["selection-options", 293.6],
 ] as const;
 function Art({
   sprite,
@@ -87,10 +97,15 @@ function Art({
     />
   );
 }
-function Background() {
+function Background({ config }: Pick<Scene, "config">) {
+  const tints = {
+    ...colors,
+    active: config.SongSelectActiveText || "#000000",
+    inactive: config.SongSelectInactiveText || "#ffffff",
+  };
   return (
     <defs>
-      {Object.entries(colors).map(([name, hex]) => (
+      {Object.entries(tints).map(([name, hex]) => (
         <filter key={name} id={"ss-" + name} colorInterpolationFilters="sRGB">
           <feComponentTransfer>
             {/* Multiplicative skin tint, preserving the texture's alpha. */}
@@ -123,23 +138,9 @@ function Background() {
         <stop offset=".52" stopOpacity=".06" />
         <stop offset="1" stopOpacity=".4" />
       </linearGradient>
-      <linearGradient id="ss-panel" x2="0" y2="1">
-        <stop stopOpacity=".17" />
-        <stop offset=".15" stopOpacity="0" />
-        <stop offset=".8" stopOpacity="0" />
-        <stop offset="1" stopOpacity=".22" />
-      </linearGradient>
-      <linearGradient id="ss-button" x2="0" y2="1">
-        <stop stopColor="#414141" />
-        <stop offset="1" stopColor="#030303" />
-      </linearGradient>
-      <pattern id="ss-tri" width="42" height="36" patternUnits="userSpaceOnUse">
-        <path
-          fill="white"
-          opacity=".11"
-          d="M0 0h42l-10 18H11zM11 18l10 18H0z"
-        />
-      </pattern>
+      <clipPath id="ss-board">
+        <rect x="0" y="138" width="435" height="400.5" />
+      </clipPath>
       <g id="ss-land">
         <rect width="1280" height="720" fill="url(#ss-sky)" />
         <circle cx="555" cy="305" r="323" fill="url(#ss-light)" />
@@ -207,10 +208,6 @@ function Background() {
           <use href="#ss-land" />
         </svg>
       </g>
-      <path
-        id="ss-star"
-        d="M0 -8L2.6 -2.6L8 -2L4 2L5 8L0 5L-5 8L-4 2L-8 -2L-2.6 -2.6Z"
-      />
     </defs>
   );
 }
@@ -229,16 +226,70 @@ function BackButton({ frames, rate }: { frames: Sprite[]; rate: number }) {
   const frame = frames[index] ?? frames[0];
   return <Art sprite={frame} x={0} y={720 - frame.height * scale} />;
 }
+function Stars({
+  star,
+  rating,
+  active,
+  old,
+}: {
+  star: Sprite;
+  rating: number;
+  active: boolean;
+  old: boolean;
+}) {
+  const w = star.width * scale;
+  const h = star.height * scale;
+  return Array.from({ length: 10 }, (_, i) => {
+    const { x, fraction, size } = starLayout(star.width, rating, i, old);
+    const shadow = old ? 0.6 : 0.35;
+    const sprite = (
+      <Art
+        sprite={star}
+        x={0}
+        y={0}
+        center
+        w={w * size}
+        h={h * size}
+        tint={active ? "active" : "inactive"}
+      />
+    );
+    return (
+      <g key={i} transform={`translate(${x} ${18 * screen})`}>
+        <g opacity={30 / 255} style={{ mixBlendMode: "plus-lighter" }}>
+          <Art sprite={star} x={0} y={0} center w={w * shadow} h={h * shadow} />
+        </g>
+        {fraction > 0 &&
+          (old && fraction < 1 ? (
+            <svg
+              x={(-w * size) / 2}
+              y={(-h * size) / 2}
+              width={w * size * fraction}
+              height={h * size}
+              overflow="hidden"
+            >
+              <g transform={`translate(${(w * size) / 2} ${(h * size) / 2})`}>
+                {sprite}
+              </g>
+            </svg>
+          ) : (
+            sprite
+          ))}
+      </g>
+    );
+  });
+}
+
 function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
+  const { oldCards, oldButtons } = songLayout({ sprites: s, config });
   const back = Object.keys(s)
     .filter((k) => /^menu-back-\d+$/.test(k))
     .sort((a, b) => Number(a.slice(10)) - Number(b.slice(10)))
     .map((k) => s[k]);
   if (!back.length && s["menu-back"]) back.push(s["menu-back"]);
-  const panel = s["menu-button-background"];
-  const old = panel && Number(config.Version ?? 1) < 2.2;
-  const top = s["songselect-top"],
-    bottom = s["songselect-bottom"];
+  const panel = s["menu-button-background"] ?? stable["menu-button-background"];
+  const top = s["songselect-top"] ?? stable["songselect-top"];
+  const bottom = s["songselect-bottom"] ?? stable["songselect-bottom"];
+  const tab = s["selection-tab"] ?? stable["selection-tab"];
   // All sample scores have 100% accuracy with Hidden and Flashlight.
   const badge = s["ranking-xh-small"] ?? {
     url: silverSS,
@@ -252,186 +303,172 @@ function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
       viewBox="0 0 1280 720"
       fill="white"
     >
-      <Background />
+      <Background config={config} />
       <use href="#ss-land" />
       <rect width="1280" height="720" fill="url(#ss-night)" />
-      {s["mode-osu"] && (
-        <g opacity=".15">
-          <Art sprite={s["mode-osu"]} x={640} y={360} center />
-        </g>
-      )}
-      {players.map((p, i) => (
-        <g key={p} transform={`translate(9 ${145 + i * 49.5})`}>
-          {panel ? (
-            <g opacity={i ? 0.32 : 0.5}>
+      <g opacity=".15" style={{ mixBlendMode: "plus-lighter" }}>
+        <Art
+          sprite={s["mode-osu"] ?? stable["mode-osu"]}
+          x={640}
+          y={360}
+          center
+        />
+      </g>
+      <g clipPath="url(#ss-board)">
+        {players.map((p, i) => (
+          <g key={p} transform={`translate(5.5 ${145.5 + i * 33 * screen})`}>
+            <g opacity={120 / 255}>
               <Art
                 sprite={panel}
-                x={-5}
-                y={22 - panel.height * 0.27}
-                w={panel.width * 0.54}
-                h={panel.height * 0.54}
-                tint={i ? "black" : "white"}
+                x={-5.5}
+                y={21 - (panel.height * scale * 0.55) / 2}
+                w={panel.width * scale * 0.55}
+                h={panel.height * scale * 0.55}
+                tint={i ? "black" : "highlight"}
               />
             </g>
-          ) : (
+            <svg
+              width="43"
+              height="43"
+              viewBox={`${i * 72 + 184} ${88 + i * 42} 286 286`}
+            >
+              <use href="#ss-land" />
+            </svg>
             <rect
-              width="350"
-              height="44"
-              fill={i ? "#000" : "#fff"}
-              opacity={i ? ".26" : ".12"}
+              width="43"
+              height="43"
+              fill={`hsl(${i * 49},65%,45%)`}
+              opacity=".32"
             />
-          )}
-          <svg
-            width="43"
-            height="43"
-            viewBox={`${i * 72 + 184} ${88 + i * 42} 286 286`}
-          >
-            <use href="#ss-land" />
-          </svg>
-          <rect
-            width="43"
-            height="43"
-            fill={`hsl(${i * 49},65%,45%)`}
-            opacity=".32"
-          />
-          <text
-            x="21"
-            y="30"
-            textAnchor="middle"
-            fontSize="24"
-            fontWeight="bold"
-          >
-            {p[0]}
-          </text>
-          <Art sprite={badge} x={64} y={22} center />
-          <text x="85" y="18" fontSize="20">
-            {p}
-          </text>
-          <text x="85" y="36" fontSize="15">
-            Score: 103 314 (73x)
-          </text>
-          <g textAnchor="end" fontSize="12">
-            <text x="346" y="11">
-              {i % 3 ? "HD,DT,HR,FL" : "HD,NC,HR,SD,FL"}
+            <text
+              x="21"
+              y="30"
+              textAnchor="middle"
+              fontSize="24"
+              fontWeight="bold"
+            >
+              {p[0]}
             </text>
-            <text x="346" y="27">
-              100.00%
+            <Art sprite={badge} x={63.5} y={20.4} center />
+            <text x="81.5" y="18" fontSize="20">
+              {p}
             </text>
+            <text x="81.5" y="36" fontSize="15">
+              Score: 103 314 (73x)
+            </text>
+            <g textAnchor="end" fontSize="12">
+              <text x="349.5" y="11">
+                {i % 3 ? "HD,DT,HR,FL" : "HD,NC,HR,SD,FL"}
+              </text>
+              <text x="349.5" y="27">
+                100.00%
+              </text>
+            </g>
           </g>
-        </g>
-      ))}
+        ))}
+      </g>
       <text x="123" y="560" fontWeight="bold" fontSize="17">
         Personal Best
       </text>
       <text x="96" y="601" fontSize="20">
         No personal record set
       </text>
-      {rows.map(([x, y, color, title, artist, diff, count], i) => {
-        const active = i === 3,
-          open = active || i === 2;
+      {rows.map(([color, title, artist, diff, rating], i) => {
+        const { x, y } = positions[i];
+        const active = color === "white";
+        const expanded = active || color === "blue";
         const ink = active
-          ? config.SongSelectActiveText || "#080808"
+          ? config.SongSelectActiveText || "#000000"
           : config.SongSelectInactiveText || "white";
         return (
           <g key={i} transform={`translate(${x} ${y})`} fill={ink}>
-            {panel ? (
+            <g opacity={(active ? 220 : 240) / 255}>
               <Art
                 sprite={panel}
-                x={-8}
-                y={41 - (panel.height * scale) / 2}
+                x={0}
+                y={(-panel.height * scale) / 2}
                 tint={color}
               />
-            ) : (
-              <>
-                <rect
-                  x="-2"
-                  y="-2"
-                  width="652"
-                  height="85"
-                  rx="4"
-                  fill="#000"
-                  opacity=".35"
-                />
-                <rect
-                  width="648"
-                  height="81"
-                  rx="2"
-                  fill={colors[color]}
-                  fillOpacity={active ? 0.91 : 0.85}
-                  stroke="#000"
-                  strokeOpacity=".65"
-                />
-                <rect width="648" height="81" fill="url(#ss-panel)" />
-              </>
+            </g>
+            {!oldCards && (
+              <use
+                href="#ss-cover"
+                x={5.2 * screen}
+                y={0.25 * screen - 40}
+                opacity={expanded ? 1 : 50 / 255}
+                style={{ mixBlendMode: expanded ? "normal" : "plus-lighter" }}
+              />
             )}
-            {!old && <use href="#ss-cover" y="1" opacity={open ? 1 : 0.21} />}
-            <g transform={`translate(${old ? 13 : 120} 0)`}>
-              <g opacity={i === 2 || i === 0 ? 0.2 : 1}>
-                <text y="23" fontSize="20">
+            <g
+              transform={`translate(${(oldCards ? 23 : 83) * screen} ${oldCards ? -3 * screen : 0})`}
+            >
+              <g opacity={expanded && !active ? 50 / 255 : 1}>
+                <text y={-16 * screen} dominantBaseline="middle" fontSize="20">
                   {title}
                 </text>
-                <text y="39" fontSize="15.5">
+                <text
+                  x={screen}
+                  y={-4 * screen}
+                  dominantBaseline="middle"
+                  fontSize="15.5"
+                >
                   {artist}
                 </text>
               </g>
-              {i > 0 && (
-                <text y="55" fontSize="15" fontWeight="bold">
-                  {diff}
-                </text>
-              )}
-              {diff &&
-                Array.from({ length: 10 }, (_, n) => (
-                  <g
-                    key={n}
-                    opacity={n <= count ? 1 : 0.3}
-                    fill={n <= count ? ink : "white"}
-                    transform={`translate(${10 + n * 26} 68) scale(${n < count ? 1 : n === count ? 0.72 : 0.55})`}
+              {diff && (
+                <>
+                  <text
+                    x={screen}
+                    y={7 * screen}
+                    dominantBaseline="middle"
+                    fontSize="15"
+                    fontWeight="bold"
                   >
-                    {s.star ? (
-                      <Art
-                        sprite={s.star}
-                        x={0}
-                        y={0}
-                        w={16}
-                        h={16}
-                        center
-                        tint={active ? "black" : "white"}
-                      />
-                    ) : (
-                      <use href="#ss-star" />
-                    )}
-                  </g>
-                ))}
+                    {diff}
+                  </text>
+                  <Stars
+                    star={s.star ?? stable.star}
+                    rating={rating}
+                    active={active}
+                    old={oldCards}
+                  />
+                </>
+              )}
             </g>
           </g>
         );
       })}
-      <rect x="1275" y="74" width="5" height="560" fill="#000" opacity=".23" />
-      <rect x="1275" y="539" width="5" height="30" />
-      {top ? (
-        <>
-          {top.width * scale < 1280 && (
-            <svg
-              x={top.width * scale - 0.5}
-              y="0"
-              width={1280 - top.width * scale + 0.5}
-              height={top.height * scale}
-              viewBox={`${Math.max(0, top.width - 1)} 0 1 ${top.height}`}
-              preserveAspectRatio="none"
-            >
-              <Art sprite={top} x={0} y={0} w={top.width} h={top.height} />
-            </svg>
-          )}
-          <Art sprite={top} x={0} y={0} />
-        </>
-      ) : (
-        <path
-          d="M-2 -2H1282V75H473Q392 75 350 132Q346 138 336 138H-2Z"
-          fill="black"
-          stroke="#354aa5"
-          strokeWidth="3"
+      <rect
+        x="1275.5"
+        y="109.5"
+        width="4.5"
+        height="495"
+        fill="#000"
+        opacity=".5"
+      />
+      <rect x="1275.5" y="539" width="4.5" height="30" />
+      <g opacity=".4">
+        <Art
+          sprite={stable["menu-button-background"]}
+          x={1280 - 14 * screen}
+          y={46 * screen}
+          center
+          tint="black"
         />
+      </g>
+      {top.width * scale < 1280 && (
+        <svg
+          x={top.width * scale - 0.5}
+          y="0"
+          width={1280 - top.width * scale + 0.5}
+          height={top.height * scale}
+          viewBox={`${Math.max(0, top.width - 1)} 0 1 ${top.height}`}
+          preserveAspectRatio="none"
+        >
+          <Art sprite={top} x={0} y={0} w={top.width} h={top.height} />
+        </svg>
       )}
+      <Art sprite={top} x={0} y={0} />
       {s["selection-ranked"] ? (
         <Art sprite={s["selection-ranked"]} x={18} y={18} center />
       ) : (
@@ -460,8 +497,9 @@ function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
       <text
         x="749"
         y="49"
-        fill="#a4bdcf"
+        fill="#92c3e6"
         fontSize="29"
+        fontWeight="300"
         textLength="77"
         lengthAdjust="spacingAndGlyphs"
       >
@@ -470,20 +508,28 @@ function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
       <text
         x="1030"
         y="49"
-        fill="#b9cb91"
+        fill="#aed28b"
         fontSize="29"
+        fontWeight="300"
         textLength="49"
         lengthAdjust="spacingAndGlyphs"
       >
         Sort
       </text>
       {[
-        [833, 27, 180, "No Grouping"],
-        [1086, 27, 180, "By Title"],
-        [8, 110, 288, "Global Ranking"],
-      ].map(([x, y, w, t]) => (
+        [833, 27, 180, "No Grouping", "#759cb8"],
+        [1085, 27, 180, "By Title", "#8ba86f"],
+        [7.5, 110.25, 288, "Global Ranking", "#1682b4"],
+      ].map(([x, y, w, t, border]) => (
         <g key={t} transform={`translate(${x} ${y})`}>
-          <rect width={w} height="22" rx="5" fill="#000" stroke="#69859c" />
+          <rect
+            width={w}
+            height="22.5"
+            rx="5"
+            fill="#000"
+            fillOpacity={0.5}
+            stroke={String(border)}
+          />
           <text x="4" y="16" fontSize="17">
             {t}
           </text>
@@ -513,185 +559,141 @@ function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
         "By Difficulty",
         "No Grouping",
       ].map((t, i) => (
-        <g key={t} transform={`translate(${691 + i * 111} 53)`}>
-          {s["selection-tab"] ? (
-            <Art
-              sprite={s["selection-tab"]}
-              x={0}
-              y={0}
-              w={129}
-              h={20}
-              tint={i === 4 ? "white" : "red"}
-            />
-          ) : (
-            <rect
-              width="129"
-              height="20"
-              rx="4"
-              fill={i === 4 ? "white" : "#bc1f40"}
-              stroke="#671128"
-            />
-          )}
+        <g
+          key={t}
+          transform={`translate(${1280 - (55 + (4 - i) * 74) * screen} ${41 * screen})`}
+        >
+          <Art
+            sprite={tab}
+            x={-70 * scale}
+            y={-12 * scale}
+            tint={i === 4 ? "white" : "red"}
+          />
           <text
-            x="64"
-            y="13"
-            fill={i === 4 ? "black" : "white"}
-            fontWeight={i === 4 ? "bold" : "normal"}
-            fontSize="12"
+            x="0"
+            y="0"
+            dominantBaseline="central"
             textAnchor="middle"
+            fill={i === 4 ? "black" : "white"}
+            className={i === 4 ? undefined : "song-shadow"}
+            fontWeight="bold"
+            fontSize="12"
           >
             {t}
           </text>
         </g>
       ))}
-      <text x="952" y="97" fill="#bbeb70" fontSize="18">
+      <text
+        x={1280 - 220 * screen}
+        y="97"
+        fill="#adff2f"
+        fontSize="17"
+        fontWeight="bold"
+        className="song-shadow"
+      >
         Search:<tspan fill="white"> Type to search!</tspan>
       </text>
-      {bottom ? (
-        <Art sprite={bottom} x={0} y={720 - bottom.height * scale} w={1280} />
-      ) : (
-        <>
-          <rect y="636" width="1280" height="84" fill="black" />
-          <rect y="635" width="1280" height="3" fill="#3657bb" />
-        </>
-      )}
+      <Art sprite={bottom} x={0} y={720 - bottom.height * scale} w={1280} />
       {back.length ? (
         <BackButton frames={back} rate={Number(config.AnimationFramerate)} />
       ) : (
         <g>
-          <path d="M0 666H88L80 708H0Z" fill="#d94187" />
-          <circle cx="13" cy="687" r="9" />
+          {[60, 22].map((edge) => (
+            <Art
+              key={edge}
+              sprite={stable.back}
+              x={edge * screen - stable.back.width * scale}
+              y={720 - stable.back.height * scale}
+              tint="back"
+            />
+          ))}
+          <circle cx="13.75" cy="688.5" r="9" />
           <path
-            d="M15 682L10 687 15 692"
-            stroke="#9e3560"
+            d="M16 684l-5 4.5 5 4.5"
+            stroke="#ee3399"
             strokeWidth="3"
             fill="none"
           />
-          <text x="36" y="694" fontSize="19">
+          <text
+            x="56.75"
+            y="688.5"
+            dominantBaseline="central"
+            textAnchor="middle"
+            fontSize="19"
+          >
             back
           </text>
         </g>
       )}
-      {buttons.map(([key, x, w, title], i) =>
-        s[key] ? (
+      {buttons.map(([key, x]) => {
+        const sprite = s[key] ?? stable[key];
+        return (
           <Art
             key={key}
-            sprite={s[key]}
-            x={x}
-            y={720 - s[key].height * scale}
+            sprite={sprite}
+            x={x * screen}
+            y={oldButtons ? 426 * screen : 720 - sprite.height * scale}
           />
-        ) : (
-          <g
-            key={key}
-            transform={`translate(${x} 636)`}
-            textAnchor="middle"
-            fill="#ddd"
-            fontSize="16"
-          >
-            <rect
-              width={w - 2}
-              height="87"
-              stroke="#555"
-              fill="url(#ss-button)"
-            />
-            <rect
-              width={w - 2}
-              height="3"
-              fill={["#a453ad", "#d4498f", "#adc549", "#5694db"][i]}
-            />
-            <text
-              x={w / 2 - 1}
-              textLength={[42, 39, 59, 63][i]}
-              lengthAdjust="spacingAndGlyphs"
-              y={[71, 47, 47, 39][i]}
-            >
-              {title}
-            </text>
-            {i === 3 && (
-              <text x="35" y="59">
-                Options
-              </text>
-            )}
-            {i > 0 && (
-              <text fontSize="13" x={w - 13} y="81">
-                F{i}
-              </text>
-            )}
-          </g>
-        ),
-      )}
-      {s["mode-osu-small"] ? (
-        <Art sprite={s["mode-osu-small"]} center x={253} y={667.5} />
-      ) : (
-        <g>
-          <circle
-            cx="253"
-            cy="668"
-            r="13"
-            fill="none"
-            stroke="white"
-            strokeWidth="3"
-          />
-          <circle cx="253" cy="668" r="10" />
-          <text x="248" y="674" fill="#222" fontSize="17">
-            1
-          </text>
+        );
+      })}
+      <g style={{ mixBlendMode: "plus-lighter" }}>
+        <Art
+          sprite={s["mode-osu-small"] ?? stable["mode-osu-small"]}
+          center
+          x={168.8 * screen}
+          y={720 - 35 * screen}
+        />
+      </g>
+      <g transform={`translate(${389.6 * screen} ${429 * screen})`}>
+        <g opacity={200 / 255}>
+          <Art sprite={stable.profile} x={-6} y={-6} tint="user" />
         </g>
-      )}
-      {guest ? (
-        <image href={guestAvatar} x="590" y="649" width="70" height="70" />
-      ) : (
-        <svg x="590" y="649" width="70" height="70" viewBox="368 110 490 490">
-          <use href="#ss-land" />
-        </svg>
-      )}
-      <text x="665" y="662" fontSize="17">
-        {guest ? "IMGI_Plays" : "hikari"}
-      </text>
-      <text x="665" y="680" fontSize="12">
-        Performance: {guest ? "0" : "6,048"}pp
-      </text>
-      <text x="665" y="695" fontSize="12">
-        Accuracy: {guest ? "0.00" : "98.48"}%
-      </text>
-      <text x="665" y="711" fontSize="11">
-        Lv{guest ? 1 : 100}
-      </text>
-      {!guest && (
-        <text x="747" y="702" opacity=".16" fontSize="38">
-          #22171
+        <Art sprite={stable.border} x={-6} y={-6} tint="black" />
+        {guest ? (
+          <image href={guestAvatar} width="69.375" height="69.375" />
+        ) : (
+          <svg width="69.375" height="69.375" viewBox="368 110 490 490">
+            <use href="#ss-land" />
+          </svg>
+        )}
+        {!guest && (
+          <text x="306" y="52" textAnchor="end" opacity=".16" fontSize="44">
+            #22171
+          </text>
+        )}
+        <text x="72" y="14" fontSize="17">
+          {guest ? "IMGI_Plays" : "hikari"}
         </text>
-      )}
-      <rect
-        x="705"
-        y="710"
-        rx="3"
-        width="184"
-        height="8"
-        fill="#222"
-        stroke="#666"
+        <text x="72" y="32" fontSize="12">
+          Performance: {guest ? "0" : "6,048"}pp
+        </text>
+        <text x="72" y="47" fontSize="12">
+          Accuracy: {guest ? "0.00" : "98.48"}%
+        </text>
+        <text x="72" y="62" fontSize="12">
+          Lv{guest ? 1 : 100}
+        </text>
+        <Art sprite={stable.levelBackground} x={120 * scale} y={62 * scale} />
+        {!guest && (
+          <svg
+            x={120 * scale}
+            y={62 * scale}
+            width="20"
+            height={stable.level.height * scale}
+            overflow="hidden"
+          >
+            <Art sprite={stable.level} x={0} y={0} tint="level" />
+          </svg>
+        )}
+      </g>
+      <Art
+        sprite={stable.logo}
+        center
+        x={1280 - 40 * screen}
+        y={450 * screen}
+        w={stable.logo.width * scale * 0.4}
+        h={stable.logo.height * scale * 0.4}
       />
-      {!guest && <rect x="706" y="711" width="20" height="6" fill="#d6b542" />}
-      <circle cx="1220" cy="675" r="116" fill="white" opacity=".035" />
-      <circle
-        cx="1220"
-        cy="675"
-        r="91"
-        fill="#de729f"
-        stroke="white"
-        strokeWidth="10"
-      />
-      <circle cx="1220" cy="675" r="86" fill="url(#ss-tri)" />
-      <text
-        x="1150"
-        y="695"
-        fontSize="69"
-        textLength="132"
-        lengthAdjust="spacingAndGlyphs"
-        fontWeight="bold"
-      >
-        osu!
-      </text>
     </svg>
   );
 }

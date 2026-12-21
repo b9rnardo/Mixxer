@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import guestAvatar from "../src/assets/imgi-plays.jpeg";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 
@@ -117,7 +118,7 @@ it("loads one collection, reveals the selected source, and exports original fold
   expect(profile().textContent).toContain("IMGI_Plays");
   expect(profile().textContent).toContain("Performance: 0pp");
   expect(profile().textContent).not.toContain("#22171");
-  expect(profile().querySelector('image[x="590"]')).toBeTruthy();
+  expect(profile().querySelector(`image[href="${guestAvatar}"]`)).toBeTruthy();
   roll.mockReturnValue(0.01);
   await click(".source-option:nth-child(2) button");
   expect(profile().textContent).toContain("IMGI_Plays");
