@@ -224,9 +224,13 @@ the preview favors hd textures, falls back to sd and ignores beatmap skin overri
 
 </details>
 
+## license
+
+mixxer’s original source code is available under the [mit license](LICENSE). third-party code, fonts, images and sounds retain their own licenses. see the [credits](#credits) and [license notices](public/licenses).
+
 ## credits
 
-mixxer’s approach to swapping files and categories was inspired by [osuskinmixer](https://github.com/rednir/osuskinmixer). [osucad](https://github.com/minetoblend/osucad) helped shape the gameplay preview.
+mixxer’s approach to swapping files and categories was inspired by [osuskinmixer](https://github.com/rednir/osuskinmixer). the gameplay preview uses [osucad](https://github.com/minetoblend/osucad) as a reference for note stacking and follow points. mixxer includes [osucad’s mit notices](public/licenses/osucad.txt) for marvin schürz and ppy pty ltd.
 
 the digit editor and settings panel take cues from the [osu! hitcircle generator](https://corne2plum3.github.io/osu-hitcircle-generator.github.io/) and [osuck’s skin.ini editor](https://skins.osuck.net/tools/skin.ini). the tools in **extras** draw on [optimized-hd2sd](https://github.com/breadles5/optimized-hd2sd) and [pingo](https://css-ig.net/pingo).
 
