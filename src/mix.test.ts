@@ -67,7 +67,7 @@ vi.mock("@tauri-apps/api/core", () => ({
           },
         ],
       };
-    if (method === "scene" || method === "song_select")
+    if (method === "scene" || method === "song_select" || method === "results")
       return {
         sprites: {},
         config: { Combo1: "#bb44ff", Combo2: "#00ca00" },
@@ -490,6 +490,30 @@ it("swaps the defaults category, overrides one digit, undoes and resets", async 
   expect(get('[aria-label="gameplay preview"]')).toBeNull();
   await click(".song-toggle");
   expect(get('[aria-label="gameplay preview"]')).toBeTruthy();
+  await click(".results-toggle");
+  expect(get('[aria-label="results preview"]').getAttribute("viewBox")).toBe(
+    "0 0 1280 720",
+  );
+  expect(get('[aria-label="gameplay preview"]')).toBeNull();
+  const grade = get('[aria-label="result grade"]') as HTMLSelectElement;
+  expect(grade.options.length).toBe(8);
+  await act(async () => {
+    grade.value = "sh";
+    grade.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click(".results-controls .modes button:first-child");
+  expect(requests).toHaveBeenCalledWith("results", {
+    plan: expect.objectContaining({ edits: {}, ini: {} }),
+  });
+  expect(grade.value).toBe("sh");
+  await click(".results-controls .modes button:last-child");
+  expect(requests).toHaveBeenCalledWith("results", {
+    plan: expect.objectContaining({
+      extras: { sd: "missing", optimize: true, hitCut: "8" },
+    }),
+  });
+  await click(".results-toggle");
+  expect(get('[aria-label="play"]')).toBeTruthy();
   await click("nav button:nth-child(10)");
   expect((get(".review input") as HTMLInputElement).value).toBe("my skin");
   expect(document.body.textContent).toContain("missing only");

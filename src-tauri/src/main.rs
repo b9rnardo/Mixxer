@@ -124,14 +124,19 @@ impl Plan {
         Ok(result)
     }
     // Only read layers used by this screen, even for very large folder skins.
-    fn song_select(&self, lib: &[Arc<Skin>]) -> Result<viewer::Scene> {
+    fn menu_files(
+        &self,
+        lib: &[Arc<Skin>],
+        layers: impl FnOnce(&Files) -> Vec<String>,
+    ) -> Result<Files> {
         let base = self.base(lib)?;
         let mut files = Files::new();
         if let Some(ini) = base.files.get("skin.ini") {
             files.insert("skin.ini".into(), ini.clone());
         }
-        for stem in viewer::song_layers() {
-            let key = format!("image/{stem}");
+        config::apply(&mut files, &self.ini)?;
+        for stem in layers(&files) {
+            let key = skin::key(&format!("{stem}.png"), &base.prefix).context("Invalid layer.")?;
             let edit = self.edits.get(&key);
             if edit.is_some_and(|e| e.removed)
                 || (!base.items.contains_key(&key) && edit.and_then(|e| e.source).is_none())
@@ -143,8 +148,15 @@ impl Plan {
         for path in &self.excluded {
             files.remove(path);
         }
-        config::apply(&mut files, &self.ini)?;
-        viewer::song_select(&files)
+        Ok(files)
+    }
+    fn song_select(&self, lib: &[Arc<Skin>]) -> Result<viewer::Scene> {
+        viewer::song_select(&self.menu_files(lib, |_| viewer::song_layers().collect())?)
+    }
+    fn results(&self, lib: &[Arc<Skin>]) -> Result<viewer::Scene> {
+        let mut files = self.menu_files(lib, viewer::result_layers)?;
+        preview_assets::score(&mut files)?;
+        viewer::results(&files)
     }
     fn preview_scene(mut self, lib: &[Arc<Skin>]) -> Result<viewer::Scene> {
         self.edits.retain(|key, _| !key.starts_with("sound/"));
@@ -604,6 +616,11 @@ async fn song_select(lib: State<'_, Library>, plan: Plan) -> Reply<viewer::Scene
     work(move || plan.song_select(&lib)).await
 }
 #[tauri::command]
+async fn results(lib: State<'_, Library>, plan: Plan) -> Reply<viewer::Scene> {
+    let lib = lib.0.lock().unwrap().clone();
+    work(move || plan.results(&lib)).await
+}
+#[tauri::command]
 async fn beatmap(id: u32) -> Reply<chart::Chart> {
     work(move || chart::read(id)).await
 }
@@ -651,6 +668,7 @@ fn main() {
             export_folder,
             scene,
             song_select,
+            results,
             beatmap,
             measure,
             digit_sample

@@ -78,16 +78,23 @@ pub fn circles(files: &mut Files, prefix: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn gameplay(files: &mut Files, prefix: &str) -> Result<()> {
-    let score_files = gameplay_assets()?;
-    let ini = skin::ini(files);
-    let score = skin::value(&ini, "ScorePrefix")
+pub const SCORE_GLYPHS: &[&str] = &[
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "dot", "percent", "x",
+];
+
+pub fn score_prefix(files: &Files) -> String {
+    skin::value(&skin::ini(files), "ScorePrefix")
         .unwrap_or_else(|| "score".into())
+        .trim_matches('"')
         .replace('\\', "/")
-        .to_lowercase();
-    for glyph in [
-        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "dot", "percent", "x",
-    ] {
+        .trim_start_matches("./")
+        .to_lowercase()
+}
+
+pub fn score(files: &mut Files) -> Result<()> {
+    let score_files = gameplay_assets()?;
+    let score = score_prefix(files);
+    for glyph in SCORE_GLYPHS {
         fill(
             files,
             score_files,
@@ -95,6 +102,11 @@ pub fn gameplay(files: &mut Files, prefix: &str) -> Result<()> {
             &format!("{score}-{glyph}"),
         );
     }
+    Ok(())
+}
+
+pub fn gameplay(files: &mut Files, prefix: &str) -> Result<()> {
+    score(files)?;
     let defaults = demo_assets()?;
     if defaults.is_empty() {
         return Ok(());

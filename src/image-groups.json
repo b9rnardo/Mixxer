@@ -18,7 +18,7 @@
     "playfield": "^(?:comboburst(?:-\\d+)?|play-(?:skip(?:-\\d+)?|unranked|warningarrow)|section-(?:pass|fail)|warningarrow|arrow-(?:pause|warning)|multi-skipped|masking-border)$",
     "pause & fail": "^(?:pause-(?:overlay|back|continue|retry|replay)|fail-background|continue)$",
     "grades": "^ranking-(?:xh?|sh?|[abcd])(?:-small)?$",
-    "ranking": "^(?:ranking-(?:title|panel|(?:maxcombo|accuracy)(?:-\\d+)?|graph|perfect|winner|replay|retry)|rank-forum)$",
+    "ranking": "^(?:ranking-(?:title|panel|(?:maxcombo|accuracy|perfect)(?:-\\d+)?|graph|winner|replay|retry)|rank-forum)$",
     "target practice": "^(?:selection-mod-target|target(?:overlay)?(?:-pt-[1-5])?)$",
     "mods": "^selection-mod-(?:easy|nofail|halftime|hardrock|suddendeath|perfect|doubletime|nightcore|hidden|fadein|flashlight|relax2?|spunout|autoplay|cinema|scorev2|key(?:[1-9]|coop)|mirror|random|touchdevice|freemodallowed)$",
     "home screen": "^(?:menu-(?:background|snow)|welcome_text|options-offset-tick)$",

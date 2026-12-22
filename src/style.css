@@ -1433,3 +1433,36 @@ footer {
     }
   }
 }
+
+.preview-switch {
+  flex-shrink: 0;
+  gap: 6px;
+}
+.results-controls {
+  margin-bottom: 12px;
+}
+.results-controls select {
+  height: 30px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .results-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: results-rotate 20s linear infinite;
+  }
+}
+@keyframes results-rotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (max-width: 1100px) {
+  .preview-switch button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .heading:has(.preview-switch) {
+    gap: 6px;
+  }
+}

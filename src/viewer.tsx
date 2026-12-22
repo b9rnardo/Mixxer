@@ -368,18 +368,7 @@ export function Viewer({
         <span className="map-title">
           {map.stars.toFixed(2)}★ · {map.artist} – {map.title}
         </span>
-        <div className="bar modes">
-          {["original", "edited"].map((v, i) => (
-            <button
-              key={v}
-              className="box"
-              aria-pressed={original === !i}
-              onClick={() => compare(!i)}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+        <CompareMode original={original} compare={compare} />
       </div>
       {error || chartError ? (
         <p role="alert">{error || chartError}</p>
@@ -393,5 +382,28 @@ export function Viewer({
         />
       )}
     </section>
+  );
+}
+
+export function CompareMode({
+  original,
+  compare,
+}: {
+  original: boolean;
+  compare: (value: boolean) => void;
+}) {
+  return (
+    <div className="bar modes">
+      {["original", "edited"].map((v, i) => (
+        <button
+          key={v}
+          className="box"
+          aria-pressed={original === !i}
+          onClick={() => compare(!i)}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
   );
 }

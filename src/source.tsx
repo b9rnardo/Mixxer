@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { category, hasItem, sourceId } from "./categories";
 import { label, initial, sound, type Plan, type Skin } from "./model";
+import { Results } from "./results";
 import { SongSelect } from "./song-select";
 import { Picture, usePlayer } from "./media";
 
@@ -78,9 +79,13 @@ function Details({
     choice.group ?? skin.groups?.[choice.keys[0]] ?? category(choice.keys[0]);
   const [parts, showParts] = useState(false);
   const song = group === "song select" && choice.keys.length > 1;
+  const results =
+    ["results", "ranking", "grades"].includes(group) && choice.keys.length > 1;
   return (
     <>
-      {song && !parts ? (
+      {results && !parts ? (
+        <Results plan={plan} />
+      ) : song && !parts ? (
         <div className="song-stage">
           <SongSelect plan={plan} />
         </div>
@@ -94,9 +99,9 @@ function Details({
           player={player}
         />
       )}
-      {song && (
+      {(song || results) && (
         <button className="link song-parts" onClick={() => showParts(!parts)}>
-          {parts ? "song select" : "all images"}
+          {parts ? (results ? "results" : "song select") : "all images"}
         </button>
       )}
     </>

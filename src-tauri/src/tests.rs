@@ -2080,3 +2080,84 @@ fn short_animation_export_drops_base_frames_and_resolution_variants() -> Result<
     assert_eq!(lib[0].files, base);
     Ok(())
 }
+
+#[test]
+fn results_use_offline_score_and_keep_fallbacks_out_of_the_export() -> Result<()> {
+    let lib = [Arc::new(Skin::blank()?)];
+    let mix = plan("original");
+    let scene = mix.results(&lib)?;
+    assert_eq!(scene.sprites.len(), preview_assets::SCORE_GLYPHS.len());
+    for glyph in preview_assets::SCORE_GLYPHS {
+        assert!(scene.sprites[&format!("score-{glyph}")]
+            .url
+            .starts_with("data:image/png"));
+    }
+    assert_eq!(scene.config["Version"], "latest");
+    let dir = tempdir()?;
+    let path = dir.path().join("empty.osk");
+    mix.export(&lib, "empty", &path)?;
+    assert!(skin::load(&path)?.files.keys().all(|p| p == "skin.ini"));
+    if let Some(dir) = std::env::var_os("MIXXER_PROOF_DIR") {
+        fs::create_dir_all(&dir)?;
+        fs::write(
+            Path::new(&dir).join("results.json"),
+            serde_json::to_vec(&scene)?,
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn results_respect_mixed_glyphs_hd_transparent_removals_and_frame_zero() -> Result<()> {
+    let sd = pixels::encode(&image::RgbaImage::new(1, 1), false)?;
+    let hd = pixels::encode(&image::RgbaImage::new(154, 180), false)?;
+    let base = Skin::new(
+        Files::from([
+            ("ranking-x.png".into(), sd.clone().into()),
+            ("ranking-panel.png".into(), sd.clone().into()),
+            ("ranking-perfect.png".into(), sd.clone().into()),
+            ("hit300-0.png".into(), sd.clone().into()),
+            ("hit300-1.png".into(), b"unused".to_vec().into()),
+            ("cursor.png".into(), b"unused".to_vec().into()),
+            ("score-0.png".into(), b"unused".to_vec().into()),
+        ]),
+        "base",
+    )?;
+    let other = Skin::new(
+        Files::from([
+            ("ranking-x.png".into(), sd.clone().into()),
+            ("ranking-x@2x.png".into(), hd.clone().into()),
+            ("fonts/n-1.png".into(), sd.clone().into()),
+            ("menu-back-0.png".into(), sd.clone().into()),
+        ]),
+        "other",
+    )?;
+    let lib = [Arc::new(base), Arc::new(other)];
+    let mut mix = plan("original");
+    mix.ini.insert("ScorePrefix".into(), "Fonts\\N".into());
+    mix.ini.insert("ScoreOverlap".into(), "3".into());
+    for stem in ["ranking-x", "ranking-perfect", "fonts/n-1", "menu-back-0"] {
+        mix.edits.insert(
+            format!("image/{stem}"),
+            Edit {
+                source: Some(1),
+                removed: stem == "ranking-perfect",
+                ..Default::default()
+            },
+        );
+    }
+    let scene = mix.results(&lib)?;
+    assert_eq!(scene.config["ScoreOverlap"], "3");
+    assert_eq!(scene.sprites["ranking-x"].url, uri(&hd));
+    assert_eq!(
+        serde_json::to_value(&scene)?["sprites"]["ranking-x"]["width"],
+        77.0
+    );
+    for k in ["score-1", "hit300-0", "ranking-panel", "menu-back-0"] {
+        assert_eq!(scene.sprites[k].url, uri(&sd));
+    }
+    assert!(!scene.sprites.contains_key("ranking-perfect"));
+    assert!(!scene.sprites.contains_key("hit300-1"));
+    assert!(scene.sprites.contains_key("score-0"));
+    Ok(())
+}

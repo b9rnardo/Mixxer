@@ -49,6 +49,7 @@ const colors = {
   black: "#000000",
   highlight: "#646464",
   back: "#ee3399",
+  online: "#7616ce",
   user: "#0a1d4b",
   level: "#fcb806",
 };
@@ -68,7 +69,7 @@ const buttons = [
   ["selection-random", 245.6],
   ["selection-options", 293.6],
 ] as const;
-function Art({
+export function Art({
   sprite,
   x,
   y,
@@ -97,7 +98,7 @@ function Art({
     />
   );
 }
-function Background({ config }: Pick<Scene, "config">) {
+export function Background({ config }: Pick<Scene, "config">) {
   const tints = {
     ...colors,
     active: config.SongSelectActiveText || "#000000",
@@ -279,13 +280,47 @@ function Stars({
   });
 }
 
-function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
-  const { oldCards, oldButtons } = songLayout({ sprites: s, config });
+export function MenuBack({ sprites: s, config }: Scene) {
   const back = Object.keys(s)
     .filter((k) => /^menu-back-\d+$/.test(k))
     .sort((a, b) => Number(a.slice(10)) - Number(b.slice(10)))
     .map((k) => s[k]);
   if (!back.length && s["menu-back"]) back.push(s["menu-back"]);
+  return back.length ? (
+    <BackButton frames={back} rate={Number(config.AnimationFramerate)} />
+  ) : (
+    <g>
+      {[60, 22].map((edge) => (
+        <Art
+          key={edge}
+          sprite={stable.back}
+          x={edge * screen - stable.back.width * scale}
+          y={720 - stable.back.height * scale}
+          tint="back"
+        />
+      ))}
+      <circle cx="13.75" cy="688.5" r="9" />
+      <path
+        d="M16 684l-5 4.5 5 4.5"
+        stroke="#ee3399"
+        strokeWidth="3"
+        fill="none"
+      />
+      <text
+        x="56.75"
+        y="688.5"
+        dominantBaseline="central"
+        textAnchor="middle"
+        fontSize="19"
+      >
+        back
+      </text>
+    </g>
+  );
+}
+
+function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
+  const { oldCards, oldButtons } = songLayout({ sprites: s, config });
   const panel = s["menu-button-background"] ?? stable["menu-button-background"];
   const top = s["songselect-top"] ?? stable["songselect-top"];
   const bottom = s["songselect-bottom"] ?? stable["songselect-bottom"];
@@ -594,37 +629,7 @@ function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
         Search:<tspan fill="white"> Type to search!</tspan>
       </text>
       <Art sprite={bottom} x={0} y={720 - bottom.height * scale} w={1280} />
-      {back.length ? (
-        <BackButton frames={back} rate={Number(config.AnimationFramerate)} />
-      ) : (
-        <g>
-          {[60, 22].map((edge) => (
-            <Art
-              key={edge}
-              sprite={stable.back}
-              x={edge * screen - stable.back.width * scale}
-              y={720 - stable.back.height * scale}
-              tint="back"
-            />
-          ))}
-          <circle cx="13.75" cy="688.5" r="9" />
-          <path
-            d="M16 684l-5 4.5 5 4.5"
-            stroke="#ee3399"
-            strokeWidth="3"
-            fill="none"
-          />
-          <text
-            x="56.75"
-            y="688.5"
-            dominantBaseline="central"
-            textAnchor="middle"
-            fontSize="19"
-          >
-            back
-          </text>
-        </g>
-      )}
+      <MenuBack sprites={s} config={config} />
       {buttons.map(([key, x]) => {
         const sprite = s[key] ?? stable[key];
         return (
@@ -701,13 +706,22 @@ function StableMenu({ sprites: s, config, guest }: Scene & { guest: boolean }) {
 export function SongSelect({ plan }: { plan: Plan }) {
   // Roll once per opening, including when comparing several skins in full view.
   const [guest] = useState(() => Math.random() < 0.01);
+  const { scene, failure } = useMenuScene("song_select", plan);
+  return scene ? (
+    <StableMenu {...scene} guest={guest} />
+  ) : (
+    <p role="status">{failure || "loading…"}</p>
+  );
+}
+
+export function useMenuScene(command: "song_select" | "results", plan: Plan) {
   const [scene, setScene] = useState<Scene>();
   const [failure, fail] = useState("");
   useEffect(() => {
     let stale = false;
     setScene(undefined);
     fail("");
-    invoke<Scene>("song_select", { plan }).then(
+    invoke<Scene>(command, { plan }).then(
       (value) => {
         if (!stale) setScene(value);
       },
@@ -718,10 +732,6 @@ export function SongSelect({ plan }: { plan: Plan }) {
     return () => {
       stale = true;
     };
-  }, [plan]);
-  return scene ? (
-    <StableMenu {...scene} guest={guest} />
-  ) : (
-    <p role="status">{failure || "loading…"}</p>
-  );
+  }, [command, plan]);
+  return { scene, failure };
 }

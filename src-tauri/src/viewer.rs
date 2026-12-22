@@ -1,6 +1,6 @@
 // Deliver individual layers from the assembled skin. Animation and tinting happen on the preview clock.
 use crate::{
-    config, pixels,
+    config, pixels, preview_assets,
     skin::{self, Files},
     uri,
 };
@@ -125,11 +125,86 @@ fn layers(
     })
 }
 
+fn back_frames() -> impl Iterator<Item = String> {
+    (0..120).map(|i| format!("menu-back-{i}"))
+}
+
 pub fn song_layers() -> impl Iterator<Item = String> {
     SONG_LAYERS
         .iter()
         .map(|s| s.to_string())
-        .chain((0..120).map(|i| format!("menu-back-{i}")))
+        .chain(back_frames())
+}
+
+fn result_images() -> impl Iterator<Item = String> {
+    let fixed = [
+        "ranking-title",
+        "ranking-panel",
+        "ranking-graph",
+        "ranking-x",
+        "ranking-xh",
+        "ranking-s",
+        "ranking-sh",
+        "ranking-a",
+        "ranking-b",
+        "ranking-c",
+        "ranking-d",
+        "ranking-retry",
+        "ranking-replay",
+        "pause-retry",
+        "pause-replay",
+        "selection-mod-hardrock",
+        "selection-mod-hidden",
+        "button-left",
+        "button-middle",
+        "button-right",
+        "menu-back",
+    ];
+    // Stable loads a single judgement on this screen, never the full animation.
+    let first = [
+        "hit300",
+        "hit300g",
+        "hit100",
+        "hit100k",
+        "hit50",
+        "hit0",
+        "ranking-accuracy",
+        "ranking-maxcombo",
+        "ranking-perfect",
+    ];
+    fixed
+        .into_iter()
+        .map(str::to_owned)
+        .chain(
+            first
+                .into_iter()
+                .flat_map(|s| [s.to_owned(), format!("{s}-0")]),
+        )
+        .chain(back_frames())
+}
+
+pub fn result_layers(files: &Files) -> Vec<String> {
+    let prefix = preview_assets::score_prefix(files);
+    result_images()
+        .chain(
+            preview_assets::SCORE_GLYPHS
+                .iter()
+                .map(|g| format!("{prefix}-{g}")),
+        )
+        .collect()
+}
+
+pub fn results(files: &Files) -> Result<Scene> {
+    let prefix = preview_assets::score_prefix(files);
+    layers(files, |add| {
+        for stem in result_images() {
+            add(&stem, &stem)?;
+        }
+        for glyph in preview_assets::SCORE_GLYPHS {
+            add(&format!("score-{glyph}"), &format!("{prefix}-{glyph}"))?;
+        }
+        Ok(())
+    })
 }
 
 pub fn song_select(files: &Files) -> Result<Scene> {
@@ -200,16 +275,12 @@ pub fn scene(files: &Files, prefix: &str) -> Result<Scene> {
                 add(&format!("{stem}:{i}"), &frame)?;
             }
         }
-        for (name, field) in [("score", "ScorePrefix"), ("combo", "ComboPrefix")] {
-            let stem = match skin::value(&ini, field) {
-                Some(prefix) => prefix,
-                None if name == "score" => "score".into(),
-                None => continue,
-            };
-            for digit in [
-                "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "x", "percent", "dot",
-            ] {
-                add(&format!("{name}-{digit}"), &format!("{stem}-{digit}"))?;
+        let score = preview_assets::score_prefix(files);
+        let combo = skin::value(&ini, "ComboPrefix");
+        for glyph in preview_assets::SCORE_GLYPHS {
+            add(&format!("score-{glyph}"), &format!("{score}-{glyph}"))?;
+            if let Some(stem) = &combo {
+                add(&format!("combo-{glyph}"), &format!("{stem}-{glyph}"))?;
             }
         }
         Ok(())

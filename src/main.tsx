@@ -51,6 +51,7 @@ import { Titlebar, win } from "./window";
 import { Picture, Circles, usePlayer } from "./media";
 
 import { Extras, Config } from "./settings";
+import { Results } from "./results";
 import { SongSelect } from "./song-select";
 import { Viewer, type PreviewSession } from "./viewer";
 import { HueShift, Range } from "./color";
@@ -217,7 +218,9 @@ function App() {
   const contextMenu = useRef<Menu | null>(null);
   const [skins, setSkins] = useState<Skin[]>([]);
   const [started, setStarted] = useState(false);
-  const [song, setSong] = useState(false);
+  const [preview, setPreview] = useState<
+    "gameplay" | "song select" | "results"
+  >("gameplay");
   const remembered = useMemo(savedFolders, []);
   const loading = useRef(false);
   const [importing, progress] = useState("");
@@ -271,7 +274,7 @@ function App() {
   }
   function start(s?: Skin) {
     setStarted(!!s);
-    setSong(false);
+    setPreview("gameplay");
     previewSession.current = {};
     history([initial(s)]);
     seek(0);
@@ -975,12 +978,26 @@ function App() {
               </div>
             )}
             {page === 8 && base && (
-              <button
-                className="box song-toggle"
-                onClick={() => setSong(!song)}
-              >
-                {song ? "gameplay" : "song select"}
-              </button>
+              <div className="bar preview-switch">
+                <button
+                  className="box song-toggle"
+                  onClick={() =>
+                    setPreview(
+                      preview === "song select" ? "gameplay" : "song select",
+                    )
+                  }
+                >
+                  {preview === "song select" ? "gameplay" : "song select"}
+                </button>
+                <button
+                  className="box results-toggle"
+                  onClick={() =>
+                    setPreview(preview === "results" ? "gameplay" : "results")
+                  }
+                >
+                  {preview === "results" ? "gameplay" : "results"}
+                </button>
+              </div>
             )}
             {imports}
           </div>
@@ -1292,7 +1309,9 @@ function App() {
           ) : page === 7 ? (
             <Extras output={output} plan={plan} update={update} />
           ) : page === 8 ? (
-            song ? (
+            preview === "results" ? (
+              <Results plan={output} base={base} />
+            ) : preview === "song select" ? (
               <div className="song-stage">
                 <SongSelect plan={output} />
               </div>

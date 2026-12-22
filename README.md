@@ -103,6 +103,8 @@ preview starts muted. use the speaker button or drag the volume slider from 0 to
 
 in **preview**, choose **song select** to see the edited menu and **gameplay** to return to the map. song select uses the same preview as **full view**. skins below version 2.2 with a custom `menu-button-background` hide thumbnails and clip partial stars. version 1 skins with custom `selection-mods` use the older button positions. the sample map and leaderboard are fictional. fonts and some controls can differ from current osu!stable.
 
+choose **results** to see a sample play with your skin. switch grades to check the large badges, including silver s and ss. compare **original** and **edited** without changing the grade. in **mix**, open the **results** source in **full view** to compare skins or choose **all images** to inspect individual files. missing images use the default artwork in the preview only. the map, scores and health graph are examples.
+
 the [15 preview maps](#preview-beatmaps) work offline. mixxer includes only the compressed `.osu` files, so you’ll hear your skin’s hitsounds without the song or custom map samples. maps never go into your exported skin.
 
 ### clean up before exporting
@@ -237,6 +239,8 @@ the digit editor and settings panel take cues from the [osu! hitcircle generator
 mixxer’s editor, violet hour and sea glass are original. the default score, hitsounds and optional osu! default demo come from the supplied osu!legacy skin, originally from [osu! resources](https://github.com/ppy/osu-resources). the [silver ss badge](public/licenses/osu-wiki.txt) is credited to the osu! wiki contributors under [cc by-nc 4.0](https://creativecommons.org/licenses/by-nc/4.0/). ibm plex mono and [lato](public/licenses/lato.txt) come from fontsource. the app bundles soundtouch for audio processing. check third-party licenses before distributing a build.
 
 ### skinning references
+
+the [results screen](https://osu.ppy.sh/wiki/en/client/interface#results-screen) follows the supplied 2016 stable client's layout and the [ranking screen notes](https://osu.ppy.sh/wiki/en/skinning/interface#ranking-screen). fallback images in `src/assets/results` come from the supplied osu!ui and osu!gameplay resources.
 
 the song select preview uses the [osu!stable interface reference](https://osu.ppy.sh/wiki/en/client/interface#song-select) and [skin layout notes](https://osu.ppy.sh/wiki/en/skinning/interface). the [community stable remake](https://github.com/amarillonl/osu-stable-remake) provided a second reference for control positions and spacing. the supplied 2016 client files informed the carousel, star scaling and legacy layout rules. the menu textures in `src/assets/song-select` come from the supplied osu!ui and osu!gameplay resources. local builds can also load `aller_bd.ttf` and `aller_lt.ttf` alongside the regular aller font for the menu.
 

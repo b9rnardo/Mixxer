@@ -4,7 +4,7 @@ import type { Edit, Plan, Skin } from "./model";
 // Only numbered animation resources are sequences. Digits, mod icons,
 // target markers and similarly named files in backup folders stay separate.
 const dashed =
-  /^(hit(?:0|50|100k?|300[gk]?)|followpoint|sliderfollowcircle|scorebar-colour|menu-back|play-skip|ranking-(?:accuracy|maxcombo)|comboburst(?:-mania|-fruits)?|fruit-(?:catcher-(?:idle|kiai|fail)|ryuuta)|lighting[ln]|mania-(?:note[12s][htl]?|hit(?:0|50|100|200|300g?)|stage-(?:light|bottom|left|right|hint)|warningarrow)|taiko-(?:flower-group|hit(?:0|100k?|300[gk]?))|taiko(?:hit|big)circleoverlay)-(\d+)$/;
+  /^(hit(?:0|50|100k?|300[gk]?)|followpoint|sliderfollowcircle|scorebar-colour|menu-back|play-skip|ranking-(?:accuracy|maxcombo|perfect)|comboburst(?:-mania|-fruits)?|fruit-(?:catcher-(?:idle|kiai|fail)|ryuuta)|lighting[ln]|mania-(?:note[12s][htl]?|hit(?:0|50|100|200|300g?)|stage-(?:light|bottom|left|right|hint)|warningarrow)|taiko-(?:flower-group|hit(?:0|100k?|300[gk]?))|taiko(?:hit|big)circleoverlay)-(\d+)$/;
 const direct = /^(sliderb|pippidon(?:clear|fail|idle|kiai))(\d+)$/;
 
 export function frameOwner(key: string, group?: string) {
